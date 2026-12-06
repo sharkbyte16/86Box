@@ -245,6 +245,7 @@
         <file alias="logo_dell.png">qt/assets/systemicons/logo_dell.png</file>
         <file alias="logo_emachines.png">qt/assets/systemicons/logo_emachines.png</file>
         <file alias="logo_epson.png">qt/assets/systemicons/logo_epson.png</file>
+        <file alias="logo_fic.png">qt/assets/systemicons/logo_fic.png</file>
         <file alias="logo_gateway.png">qt/assets/systemicons/logo_gateway.png</file>
         <file alias="logo_hp.png">qt/assets/systemicons/logo_hp.png</file>
         <file alias="logo_hyundai.png">qt/assets/systemicons/logo_hyundai.png</file>
@@ -253,6 +254,7 @@
         <file alias="logo_intel_pentium.png">qt/assets/systemicons/logo_intel_pentium.png</file>
         <file alias="logo_laser.png">qt/assets/systemicons/logo_laser.png</file>
         <file alias="logo_memo.png">qt/assets/systemicons/logo_memo.png</file>        		
+        <file alias="logo_msi.png">qt/assets/systemicons/logo_msi.png</file>        		
         <file alias="logo_ncr.png">qt/assets/systemicons/logo_ncr.png</file>
         <file alias="logo_olivetti_pc.png">qt/assets/systemicons/logo_olivetti_pc.png</file>
         <file alias="logo_packard_bell.png">qt/assets/systemicons/logo_packard_bell.png</file>
