@@ -269,6 +269,8 @@
         <file alias="logo_tandy.png">qt/assets/systemicons/logo_tandy.png</file>
         <file alias="logo_tandy_computer_products.png">qt/assets/systemicons/logo_tandy_computer_products.png</file>
         <file alias="logo_tandy_corporation.png">qt/assets/systemicons/logo_tandy_corporation.png</file>
+        <file alias="logo_tue_1986.png">qt/assets/systemicons/logo_tue_1986.png</file>
+        <file alias="logo_tue_1999.png">qt/assets/systemicons/logo_tue_1999.png</file>
         <file alias="logo_toshiba.png">qt/assets/systemicons/logo_toshiba.png</file>
         <file alias="logo_tulip_computers.png">qt/assets/systemicons/logo_tulip_computers.png</file>
         <file alias="logo_vendex_headstart.png">qt/assets/systemicons/logo_vendex_headstart.png</file>
