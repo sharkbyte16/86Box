@@ -59,6 +59,8 @@ typedef struct pcjx_keyboard_t {
     uint8_t host_down[512];
     uint16_t raw_holds[128];
     uint64_t repeat_left[128];
+    uint32_t repeat_wait_us[128]; /* host-time wait while fast forwarding */
+    uint32_t repeat_host_ms[128];
     uint64_t repeat_delay;
     uint16_t frame;
     uint8_t half;
@@ -152,12 +154,18 @@ pcjx_keyboard_repeat_sync(pcjx_keyboard_t *kbd)
     elapsed = kbd->repeat_delay - remaining;
     timer_disable(&kbd->repeat_timer);
     kbd->repeat_delay = 0;
+    if (keyboard_repeat_mode != KEYBOARD_REPEAT_EMULATED)
+        return;
     for (unsigned raw = 1; raw < 128; raw++) {
         if (!kbd->raw_holds[raw])
             continue;
         if (kbd->repeat_left[raw] <= elapsed) {
-            pcjx_keyboard_enqueue(kbd, raw);
-            kbd->repeat_left[raw] = (TIMER_USEC * 1000000ULL) / 11;
+            if (keyboard_repeat_host_due(&kbd->repeat_host_ms[raw], kbd->repeat_wait_us[raw])) {
+                pcjx_keyboard_enqueue(kbd, raw);
+                kbd->repeat_left[raw]    = (TIMER_USEC * 1000000ULL) / 11;
+                kbd->repeat_wait_us[raw] = 1000000 / 11;
+            } else /* Fast forward: wait for host time too. */
+                kbd->repeat_left[raw] = TIMER_USEC * 1000;
         } else
             kbd->repeat_left[raw] -= elapsed;
     }
@@ -168,6 +176,9 @@ pcjx_keyboard_repeat_arm(pcjx_keyboard_t *kbd, int from_callback)
 {
     uint64_t delay = UINT64_MAX;
 
+    /* With the host's key repeat chosen, held keys repeat as the host's do. */
+    if (keyboard_repeat_mode != KEYBOARD_REPEAT_EMULATED)
+        return;
     for (unsigned raw = 1; raw < 128; raw++) {
         if (kbd->raw_holds[raw] && kbd->repeat_left[raw] < delay)
             delay = kbd->repeat_left[raw];
@@ -200,8 +211,21 @@ pcjx_keyboard_input(uint16_t scan, int down, void *priv)
         return;
     down = !!down;
     codes = &pcjx_scancodes[scan];
-    if (!codes->mk[0] || kbd->host_down[scan] == down)
+    if (!codes->mk[0])
         return;
+    if (kbd->host_down[scan] == down) {
+        /* The host's key repeat: a make of the key's own raw code, the last of
+           its gesture, while the user chose the host's key repeat. */
+        if (down && (keyboard_repeat_mode == KEYBOARD_REPEAT_HOST)) {
+            unsigned i = 0;
+
+            while (codes->mk[i + 1])
+                i++;
+            if (kbd->raw_holds[codes->mk[i]])
+                pcjx_keyboard_enqueue(kbd, codes->mk[i]);
+        }
+        return;
+    }
     pcjx_keyboard_repeat_sync(kbd);
     kbd->host_down[scan] = down;
     if (down) {
@@ -209,7 +233,9 @@ pcjx_keyboard_input(uint16_t scan, int down, void *priv)
             unsigned raw = codes->mk[i];
             if (!kbd->raw_holds[raw]++) {
                 pcjx_keyboard_enqueue(kbd, raw);
-                kbd->repeat_left[raw] = TIMER_USEC * 660000;
+                kbd->repeat_left[raw]    = TIMER_USEC * 660000;
+                kbd->repeat_wait_us[raw] = 660000;
+                keyboard_repeat_host_start(&kbd->repeat_host_ms[raw]);
             }
         }
     } else {
@@ -1033,15 +1059,11 @@ pcjx_ppi_out_pb(uint8_t value, void *priv)
 {
     pcjx_t *dev = (pcjx_t *) priv;
 
-    speaker_update();
     dev->pb = value;
     dev->video.pb = value;
-    speaker_gated = value & 1;
-    speaker_enable = value & 2;
-    if (speaker_enable)
-        was_speaker_enable = 1;
+    speaker_set_input(value & 1, value & 2);
     /* PB4 disables the internal beeper, not the selected external
-     * source. The existing mixer combines both PIT2 routes. */
+     * source. One output carries both PIT2 routes. */
     speaker_mute = (value & 0x10) && (value & 0x60);
     sn76489_mute = (value & 0x60) != 0x60;
     pit_devs[0].set_gate(pit_devs[0].data, 2, value & 1);

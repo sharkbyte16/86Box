@@ -153,7 +153,8 @@ SettingsPorts::updateLptPortControls(int i)
         return;
 
     const bool enabled = checkBox->isChecked();
-    comboBox->setEnabled(enabled && comboBox->model()->rowCount() > 1
+    const bool available = !machine_has_bus(machineId, MACHINE_PC98) || i == 0;
+    comboBox->setEnabled(available && enabled && comboBox->model()->rowCount() > 1
                          && !port_used_by_network_or_mouse(true, i));
     if (buttonCfg) {
         const int device = comboBox->currentData().toInt();
@@ -171,11 +172,16 @@ SettingsPorts::updateComPortControls(int i)
         return;
 
     const bool enabled = checkBox->isChecked();
-    comboBox->setEnabled(enabled && comboBox->model()->rowCount() > 1
+    /* On a PC-98, COM1 is the native 8251 at 30h/32h and COM2/COM3 are the
+     * two channels of a PC-9861K expansion board, fitted while either is
+     * enabled.  COM4 has no USART behind it, so its switch is greyed out. */
+    const bool available = !machine_has_bus(machineId, MACHINE_PC98) || (i < 3);
+    checkBox->setEnabled(available);
+    comboBox->setEnabled(available && enabled && comboBox->model()->rowCount() > 1
                          && !port_used_by_network_or_mouse(false, i));
     if (buttonCfg) {
         const int device = comboBox->currentData().toInt();
-        buttonCfg->setEnabled(enabled && device_has_config(char_get_device(device)));
+        buttonCfg->setEnabled(available && enabled && device_has_config(char_get_device(device)));
     }
 }
 
@@ -412,14 +418,12 @@ SettingsPorts::onCurrentMachineChanged(int machineId)
         const QSignalBlocker blockCard(ui->comboBoxUsbCard);
         Models::Batch        usbCardRows(usbCardModel);
 
-        for (int i = 0; i < usb_card_get_ndev(); ++i) {
-            const device_t *dev = usb_card_get_device(i);
-
-            if (device_is_valid(dev, machineId) == 0)
+        for (const auto &card : Models::Devices(usb_card_get_device, usb_card_get_internal_name, nullptr, 0)) {
+            if (device_is_valid(card.dev, machineId) == 0)
                 continue;
 
-            int row = usbCardRows.add(DeviceConfig::DeviceName(dev, usb_card_get_internal_name(i), 0), i);
-            if (i == curCard)
+            int row = usbCardRows.add(card.name, card.id);
+            if (card.id == curCard)
                 selectedRow = row - removeRowsCard;
         }
         usbCardRows.commit();
@@ -441,14 +445,12 @@ SettingsPorts::updateUsbHubList()
     int   selectedRow   = 0;
 
     Models::Batch usbHubRows(usbHubModel);
-    for (int i = 0; i < usb_hub_get_ndev(); ++i) {
-        const device_t *dev = usb_hub_get_device(i);
-
-        if (device_is_valid(dev, machineId) == 0)
+    for (const auto &hub : Models::Devices(usb_hub_get_device, usb_hub_get_internal_name, nullptr, 0)) {
+        if (device_is_valid(hub.dev, machineId) == 0)
             continue;
 
-        int row = usbHubRows.add(DeviceConfig::DeviceName(dev, usb_hub_get_internal_name(i), 0), i);
-        if (i == curHub)
+        int row = usbHubRows.add(hub.name, hub.id);
+        if (hub.id == curHub)
             selectedRow = row - removeRowsHub;
     }
     usbHubRows.commit();
@@ -482,14 +484,12 @@ SettingsPorts::updateUsbMsdList()
     int   selectedRow   = 0;
 
     Models::Batch usbMsdRows(usbMsdModel);
-    for (int i = 0; i < usb_msd_get_ndev(); ++i) {
-        const device_t *dev = usb_msd_get_device(i);
-
-        if (device_is_valid(dev, machineId) == 0)
+    for (const auto &msd : Models::Devices(usb_msd_get_device, usb_msd_get_internal_name, nullptr, 0)) {
+        if (device_is_valid(msd.dev, machineId) == 0)
             continue;
 
-        int row = usbMsdRows.add(DeviceConfig::DeviceName(dev, usb_msd_get_internal_name(i), 0), i);
-        if (i == curMsd)
+        int row = usbMsdRows.add(msd.name, msd.id);
+        if (msd.id == curMsd)
             selectedRow = row - removeRowsMsd;
     }
     usbMsdRows.commit();

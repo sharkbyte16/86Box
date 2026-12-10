@@ -13,7 +13,7 @@
  *          one next to the executable.  What it does not do is try more than
  *          one relative path, and PC-98 ROM sets are laid out several
  *          different ways in the wild - MAME-style per-board directories
- *          (pc9801_26/, pc9801_27/, pc9801_86/), everything dropped into one
+ *          (pc9801_26/, pc9801_86/), everything dropped into one
  *          pc9801/ directory, or the Yamaha sample ROM under sound/.
  *
  *          pc98_rom_find() walks a candidate list against every configured
@@ -35,16 +35,34 @@ extern "C" {
 
 typedef enum pc98_model_t {
     PC98_MODEL_VX  = 0,
-    PC98_MODEL_BX4 = 1
+    PC98_MODEL_BX4 = 1,
+    PC98_MODEL_DA  = 2,
+    PC98_MODEL_AP2 = 3
 } pc98_model_t;
+
+/* The 486 boards (PC-9821Ap2 and PC-9801BX4) share the newer system-board I/O. */
+#define PC98_MODEL_IS_486(m) (((m) == PC98_MODEL_AP2) || ((m) == PC98_MODEL_BX4))
+
+/* PC98_MODEL_BX4 is the board family of the PC-9801BX4 firmware, which NEC
+ * also used on the PC-9821Xe10; both load the same ROM set.  The machine's
+ * init selects the variant before the board is built. */
+typedef enum pc98_board_variant_t {
+    PC98_VARIANT_BX4  = 0,
+    PC98_VARIANT_XE10 = 1
+} pc98_board_variant_t;
+
+extern pc98_board_variant_t pc98_board_variant;
 
 #define PC98_BX4_BANK_SIZE  0x8000u
 #define PC98_BX4_BANKS_SIZE (8u * PC98_BX4_BANK_SIZE)
 int      pc98_ipl_available_for_model(pc98_model_t model);
 uint8_t *pc98_ipl_load_for_model(pc98_model_t model);
-uint32_t pc98_ipl_window_offset_for_model(uint32_t addr, pc98_model_t model);
+/* The DA merged dump's C-Bus view (00000-0FFFF); NULL for split/HRC sets. */
+const uint8_t *pc98_da_cbus_rom(void);
 /* Exact, complete getitf98 dump; never falls back to VX firmware. */
 uint8_t *pc98_bx4_banks_load(void);
+/* All eight banks of the BX4/Xe10 set are present at their exact size. */
+int      pc98_bx4_banks_available(void);
 
 /* Load VX firmware. Returned IPL is heap owned.
  * Availability and loading use the same exact sizes; partial sets fail closed. */
@@ -53,6 +71,9 @@ int      pc98_rom_has_size(const char *path, size_t bytes);
 int      pc98_ipl_available(void);
 uint8_t *pc98_ipl_load(void);
 uint32_t pc98_ipl_window_offset(uint32_t addr);
+uint8_t *pc9821ap2_ipl_load(void);
+/* Logical banks 0-7 of the Ap2's 512 KiB phd0104.rom, as for the BX4. */
+uint8_t *pc9821ap2_banks_load(void);
 
 /*
  * candidates is a NULL-terminated list of relative paths, most preferred
