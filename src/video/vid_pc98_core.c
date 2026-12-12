@@ -56,7 +56,9 @@ static uint16_t
 gvram_gdc_read(void *opaque, uint32_t addr)
 {
     pc98_video_t *v    = (pc98_video_t *) opaque;
-    unsigned      page = (addr >> 16) & 1;
+    /* A6h selects the drawing bank for both CPU and GDC accesses. EAD
+     * selects a plane and word within that bank. */
+    unsigned      page = v->cpu_page & 1;
     /* With the charger active, the GDC's read/modify/write reads see zero.
      * This prevents its preliminary read from feeding the CPU shifter or
      * contaminating the pixel mask it subsequently presents to the EGC.
@@ -70,7 +72,7 @@ static void
 gvram_gdc_write(void *opaque, uint32_t addr, uint16_t data)
 {
     pc98_video_t *v    = (pc98_video_t *) opaque;
-    unsigned      page = (addr >> 16) & 1;
+    unsigned      page = v->cpu_page & 1;
     charger_write(v, page, gdc_plane(addr), (uint16_t) (addr & 0x3fff),
                   data, 0xffff, true, NULL);
 }
@@ -977,8 +979,8 @@ void
 pc98_gvram_write16(pc98_video_t *v, unsigned plane, uint16_t off,
                    uint16_t data, uint16_t mem_mask)
 {
-    /* The GDC and CPU see different bit numbering, but share the charger
-     * and its latches. Page selection is independent for the two masters. */
+    /* The GDC and CPU see different bit numbering, but share the drawing
+     * bank, charger and its latches. */
     charger_write(v, v->cpu_page, plane, off, egc_bus_mask(data),
                   egc_bus_mask(mem_mask), false, NULL);
 }
@@ -1522,19 +1524,21 @@ pegc_planar_write(pc98_video_t *v, uint32_t addr, uint32_t data, unsigned width)
     const unsigned dst_shift = v->pegc_first_w ? (v->pegc_regs[0x13] & (width - 1u)) : 0u;
 
     if (cpu_data) {
-        const unsigned src_shift = v->pegc_first_w ? (v->pegc_regs[0x12] & (width - 1u)) : 0u;
+        const unsigned src_shift = v->pegc_first_r ? (v->pegc_regs[0x12] & (width - 1u)) : 0u;
         for (unsigned i = src_shift; i < width; i++) {
             const unsigned bit_idx = i ^ 7u; /* Pixels run from MSB to LSB within a byte. */
             if (v->pegc_shift_cnt < sizeof(v->pegc_shift_buf))
                 v->pegc_shift_buf[v->pegc_shift_cnt++] = (data & (UINT32_C(1) << bit_idx)) ? 0xffu : 0x00u;
         }
+        v->pegc_first_r = false;
     }
 
     unsigned process_count = width - dst_shift;
     if (process_count > v->pegc_remain)
         process_count = v->pegc_remain;
+    /* An underfilled shifter must not consume pixels or advance the destination. */
     if (process_count > v->pegc_shift_cnt)
-        process_count = v->pegc_shift_cnt;
+        return;
 
     for (unsigned i = 0; i < process_count; i++) {
         const unsigned p_idx          = i + dst_shift;

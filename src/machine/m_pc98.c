@@ -311,6 +311,7 @@ typedef struct pc98_mb_t {
     uint8_t       display_frequency;
     uint8_t       bx4_clock_ctrl[2]; /* [0] 9894h, [1] 9892h */
     uint8_t       bx4_cpu_mode; /* 0534h, see pc98_bx4_cpu_mode_out() */
+    uint8_t       bx4_cpu_mode_reset; /* bit 0 changed: CLI/HLT resets the CPU */
     uint8_t       bx4_063f;     /* 063Fh latch, see pc98_bx4_063x_in() */
     /* BX4-family extended printer interface, see pc98_xprn_in(). */
     uint8_t       xprn_mode;    /* 0149h */
@@ -393,7 +394,6 @@ typedef struct pc98_mb_t {
 #endif
     uint8_t    fdc_3mode_dev_sel;
     uint8_t    fdc_3mode_144[2];
-    uint8_t    fdc_3mode_set[2];
     uint8_t    dsw3;
     uint8_t    floppy_startup_density;
     mem_mapping_t da_ram_hole;  /* 80000h-9FFFFh when 861Eh bit5=0 */
@@ -473,8 +473,9 @@ pc98_translate_scan(uint16_t scan)
 
     switch (scan) {
         case 0x02a: /* left Shift */
-        case 0x036: /* right Shift */
             return 0x70;
+        case 0x036: /* right Shift: 70h unless the keyboard sends it apart */
+            return 0x7d;
         case 0x01d: /* left Ctrl */
         case 0x11d: /* right Ctrl */
             return 0x74;
@@ -559,6 +560,14 @@ pc98_translate_scan(uint16_t scan)
             return 0x52; /* F11 / VF1 */
         case 0x58:
             return 0x53; /* F12 / VF2 */
+        case 0x5d:
+            return 0x56; /* F13 / VF5 */
+        case 0x15b:
+            return 0x77; /* left Windows (PC-9801-119 mode 3) */
+        case 0x15c:
+            return 0x78; /* right Windows (PC-9801-119 mode 3) */
+        case 0x15d:
+            return 0x79; /* Application (PC-9801-119 mode 3) */
         case 0x11c:
             return 0x1c; /* keypad Enter shares main Enter */
         case 0x135:
@@ -699,7 +708,8 @@ pc98_kbd_clear(pc98_mb_t *d)
     for (uint8_t i = 0; i < 0x80; i++) {
         uint8_t code = (i + 0x70) & 0x7f;
 
-        if (d->kbd_code_users[code])
+        /* Mode is back to 0: no Windows, Application or separate right Shift. */
+        if ((code < 0x75) && d->kbd_code_users[code])
             pc98_kbd_queue(d, code);
     }
     if ((d->kbd_repeat_scan != 0xffff) && (keyboard_repeat_mode == KEYBOARD_REPEAT_EMULATED)) {
@@ -709,6 +719,25 @@ pc98_kbd_clear(pc98_mb_t *d)
     } else
         d->kbd_repeat_ticks = 0;
     thread_release_mutex(d->kbd_lock);
+}
+
+/* The PC-9801-119 keyboard sends right Shift (7Dh) apart from left Shift and
+ * the Windows and Application keys (77h-79h) only after the host selects
+ * mode 3 with command 95h, as NP2kai's keystat.c and MAME's pc98_kbd.cpp do;
+ * until then right Shift is sent as Shift (70h) and the others not at all.
+ * Only the 486 boards answer 95h, so the earlier models never send them.
+ * The host US-layout adaptation tracks Shift as 70h alone, so right Shift
+ * stays 70h there. Returns the code to send, or FFh for none. */
+static uint8_t
+pc98_kbd_model_code(const pc98_mb_t *d, uint8_t code)
+{
+    const int ext = PC98_MODEL_IS_486(d->model) && (d->kbd_ext_mode == 3);
+
+    if (code == 0x7d)
+        return (ext && (d->host_keyboard_layout == PC98_HOST_KEYS_NATIVE)) ? 0x7d : 0x70;
+    if ((code >= 0x75) && (code != 0xff) && !ext)
+        return 0xff;
+    return code;
 }
 
 static int
@@ -815,6 +844,7 @@ pc98_keyboard_host(uint16_t scan, int down, void *priv)
     } else {
         code = d->host_keyboard_layout == PC98_HOST_KEYS_NATIVE ? pc98_translate_scan(scan) :
                pc98_translate_us_scan(scan, !!d->kbd_code_users[0x70], d->host_keyboard_layout, &shift);
+        code               = pc98_kbd_model_code(d, code);
         d->host_code[scan] = code;
         if (code != 0xff && d->kbd_code_users[code]++ == 0) {
             pc98_kbd_make(d, code, shift);
@@ -833,7 +863,8 @@ pc98_keyboard_host(uint16_t scan, int down, void *priv)
  * ACK (FAh) or NAK (FCh) through the same FIFO as the key codes, as NP2kai's
  * keystat.c and MAME's pc98_kbd.cpp model them:
  *
- *   95h  extended key mode (PC-9801-98/119); ACK, then parameter byte, ACK
+ *   95h  extended key mode (PC-9801-98/119); ACK, then parameter byte, ACK;
+ *        03h enables 7Dh and 77h-79h (see pc98_kbd_model_code)
  *   96h  mode identification (PC-9801-98); ACK, A0h, 85h (normal mode)
  *   9Ch  typematic setting; ACK, then parameter byte, ACK (delay + rate)
  *   9Dh  LEDs; ACK, then 60h (read: ACK, 70h | LEDs) or 7xh (set: ACK)
@@ -2082,19 +2113,6 @@ dma_ext_misc_outw(uint16_t port, uint16_t val, void *priv)
 
 extern void fdc_update_rates(fdc_t *fdc);
 
-/* The Ap2, BX4 and Xe10 implement 04BEh as a direct DENSEL control. */
-static int
-pc98_has_densel_3mode(const pc98_mb_t *d)
-{
-    return (d->model == PC98_MODEL_AP2) || (d->model == PC98_MODEL_BX4);
-}
-
-static int
-pc98_3mode_drive_valid(const pc98_mb_t *d, unsigned drive)
-{
-    return (drive < 2u) && fdd_get_flags(d->fdc->fdd[drive]) && !fdd_is_525(d->fdc->fdd[drive]);
-}
-
 static void
 pc98_fdc_density_for_drive(pc98_mb_t *d, int is_2hd, unsigned drive)
 {
@@ -2122,19 +2140,6 @@ pc98_fdc_density_for_drive(pc98_mb_t *d, int is_2hd, unsigned drive)
     d->fdc->rate     = is_2hd ? 0 : 2; /* 500 kbit/s : 250 kbit/s */
     d->fdc->bit_rate = is_2hd ? 500 : 250;
     fdc_update_densel_polarity(d->fdc, densel_polarity);
-
-    if (pc98_has_densel_3mode(d)) {
-        /* Once 04BEh has been written, bit 0 drives DENSEL directly: high
-         * for a 3-mode drive, inverted for a PC-98 2HD drive. */
-        int force = 0;
-
-        if (pc98_3mode_drive_valid(d, drive) && d->fdc_3mode_set[drive]) {
-            const int densel = d->fdc_3mode_144[drive] ^ !!fdd_get_invert_densel(d->fdc->fdd[drive]);
-
-            force = densel ? 2 : 3;
-        }
-        fdc_update_densel_force(d->fdc, force);
-    }
 }
 
 static void
@@ -2941,9 +2946,6 @@ fdc_in(uint16_t port, void *priv)
              * currently selected 1.44MB access mode. */
             if (d->fdc_3mode_dev_sel >= 2 || !fdd_get_flags(d->fdc->fdd[d->fdc_3mode_dev_sel]) || fdd_is_525(d->fdc->fdd[d->fdc_3mode_dev_sel]))
                 return 0x00;
-            if (pc98_has_densel_3mode(d))
-                /* Bit 4 is the drive-side DENSEL (inverse of the line for a PC-98 2HD drive). */
-                return (uint8_t) (0xeeu | (!!fdd_get_densel(d->fdc->fdd[d->fdc_3mode_dev_sel]) << 4) | !!d->fdc_3mode_144[d->fdc_3mode_dev_sel]);
             return (uint8_t) (0xeeu | (!!(d->fdc_mode & PC98_FDC_MODE_FDE) << 4) | !!d->fdc_3mode_144[d->fdc_3mode_dev_sel]);
         default:
             return 0xff;
@@ -3125,10 +3127,8 @@ fdc_out(uint16_t port, uint8_t val, void *priv)
             }
         case 0x04be:
             d->fdc_3mode_dev_sel = (uint8_t) ((val & 0x60) >> 5);
-            if ((val & 0x10) && pc98_3mode_drive_valid(d, d->fdc_3mode_dev_sel)) {
+            if ((val & 0x10) && d->fdc_3mode_dev_sel < 2 && fdd_get_flags(d->fdc->fdd[d->fdc_3mode_dev_sel]) && !fdd_is_525(d->fdc->fdd[d->fdc_3mode_dev_sel]))
                 d->fdc_3mode_144[d->fdc_3mode_dev_sel] = val & 1;
-                d->fdc_3mode_set[d->fdc_3mode_dev_sel] = 1;
-            }
             /* DENSEL means opposite spindle speeds to 5.25-inch and 3.5-inch
              * dual-RPM mechanisms.  Refresh it even for a select-only write so
              * mixed-form-factor drive pairs cannot inherit each other's RPM. */
@@ -3631,10 +3631,16 @@ static void pc98_cpu_reset_out(uint16_t port, uint8_t val, void *priv);
  *     bit 0, and reads it back at F800:1C68 and F800:289F.
  *   - The setup program returns to ITF F800:255C, which sets SHUT0/SHUT1,
  *     writes the inverse of bit 0 back to 0534h and halts with interrupts
- *     off (F800:2574-257E): the board must reset the CPU when bit 0
- *     changes, and the next ITF pass rewrites bit 0 from the setting.
+ *     off (F800:2574-257E), waiting to be reset.
+ *   - The reset entry (bank 7 FD80:001B-0025), seeing SHUT0/SHUT1 set,
+ *     flips bit 0 back and goes on into the ITF without halting; it must
+ *     not be reset there.  The ITF then rewrites bit 0 from the setting.
  * So this is a read/write latch that powers on as zero and survives a CPU
- * reset, and a write that changes bit 0 resets the CPU as F0h does.
+ * reset; a write that changes bit 0 arms a CPU reset (as F0h's) which the
+ * next HLT with interrupts off takes, and the next 0534h write or CPU reset
+ * disarms it.  Resetting on the write itself made the reset entry reset the
+ * CPU again on every pass, so every SHUT0/SHUT1 reboot (a program's
+ * F0h restart, MS-DOS's) hung at the reset vector.
  * Undecoded, it read FFh, so POST took the bit-0 branches, and leaving the
  * setup menu hung on a blank screen.  Whatever bit 0 switches on the board
  * (presumably the CPU clock mode) is not emulated. */
@@ -3651,9 +3657,17 @@ pc98_bx4_cpu_mode_out(uint16_t port, uint8_t val, void *priv)
     pc98_mb_t    *d       = (pc98_mb_t *) priv;
     const uint8_t changed = (uint8_t) (d->bx4_cpu_mode ^ val);
 
-    d->bx4_cpu_mode = val;
-    if (changed & 0x01u)
-        pc98_cpu_reset_out(port, 0x00, priv);
+    d->bx4_cpu_mode       = val;
+    d->bx4_cpu_mode_reset = !!(changed & 0x01u);
+}
+
+static void
+pc98_bx4_hlt(void *priv)
+{
+    pc98_mb_t *d = (pc98_mb_t *) priv;
+
+    if (d->bx4_cpu_mode_reset && !(cpu_state.flags & I_FLAG))
+        pc98_cpu_reset_out(0x0534, 0x00, priv);
 }
 
 /* BX4-family 063Eh/063Fh.  Their function is not known.  The ITF writes
@@ -3946,6 +3960,68 @@ pc98_simm_is_flat(const pc98_mb_t *d)
     return 1;
 }
 
+/* Byte of the 57xxh CG backup RAM cell that the ITF reaches with code
+ * 57h:lo at port A1h/A3h and line/LR value a5 at port A5h. */
+static uint32_t
+pc98_simm_cg57_index(uint8_t lo, uint8_t a5)
+{
+    return 0x1000u + ((uint32_t) lo << 5) + ((uint32_t) (a5 & 0x0fu) << 1) + (((a5 >> 5) & 1u) ^ 1u);
+}
+
+/*
+ * On every reset the ITF (F800:0A3B) restores the row registers from the CG
+ * backup RAM, unless CG 5772h line 27h is 00h, in which case it sizes the
+ * DRAM again (F800:0B1B).  It takes the memory size from the backup RAM too
+ * (CG 5771h lines 2Dh-2Fh, F800:0EBD), without testing it.  The saved rows
+ * are only valid for the SIMMs that were fitted when they were written, so
+ * a backup RAM image from another memory size made POST report that size:
+ * with 64 MiB saved and 32 MiB configured it reported 64 MiB, two rows of
+ * which decode no DRAM.  Ask for a new sizing pass when the saved rows do
+ * not describe the current layout.
+ *
+ * The rows are saved as start/end pairs from 5772h line 28h: two rows in
+ * 5772h, then four each in 5773h and 5774h from line 20h (F800:0A8C).
+ */
+static void
+pc98_simm_check_saved(pc98_mb_t *d)
+{
+    uint8_t *bram = d->video ? d->video->backup_ram : NULL;
+    uint8_t  lo   = 0x72u;
+    uint8_t  a5   = 0x28u;
+    int      ok   = 1;
+
+    if (!bram)
+        return;
+    if (!bram[pc98_simm_cg57_index(0x72u, 0x27u)])
+        return; /* sizing already requested */
+
+    for (unsigned n = 0; n < PC98_SIMM_ROWS; n++) {
+        const uint8_t start = bram[pc98_simm_cg57_index(lo, a5)];
+        const uint8_t end   = bram[pc98_simm_cg57_index(lo, (uint8_t) (a5 + 2u))];
+
+        if (n < d->simm_banks) {
+            const uint8_t base_mib = (uint8_t) (d->simm_bank_base[n] >> 20);
+            const uint8_t last_mib = (uint8_t) (((d->simm_bank_base[n] + d->simm_bank_size[n]) >> 20) - 1u);
+
+            if ((start != base_mib) || ((end != last_mib) && (end != (uint8_t) (last_mib + 1u))))
+                ok = 0;
+        } else if ((start != 0x7eu) && (end > start))
+            ok = 0;
+
+        a5 += 4u;
+        if ((n == 1u) || (n == 5u)) {
+            lo++;
+            a5 = 0x20u;
+        }
+    }
+
+    if (!ok) {
+        pc98_log("[PC98] saved DRAM rows do not match %d KB, requesting sizing\n", mem_size);
+        bram[pc98_simm_cg57_index(0x72u, 0x27u)] = 0x00u;
+        d->video->backup_ram_dirty                = true;
+    }
+}
+
 static uint8_t *pc98_simm_ptr(const pc98_mb_t *d, uint32_t addr);
 
 static void
@@ -4151,12 +4227,11 @@ pc98_i486_cpu_mode_in(uint16_t port, void *priv)
 static void
 pc98_cpu_reset_out(uint16_t port, uint8_t val, void *priv)
 {
-#if PC98_LOG_ENABLED
     pc98_mb_t *d = (pc98_mb_t *) priv;
-#endif
-    (void) priv;
     (void) port;
     (void) val;
+
+    d->bx4_cpu_mode_reset = 0;
 
     pc98_log("[PC98] CPU reset via F0h (SHUT0=%u SHUT1=%u)\n",
           !!(d->sys_port_c & PC98_SYS_C_SHUT0),
@@ -4486,6 +4561,8 @@ pc98_install_io(pc98_mb_t *d)
                           pc98_bx4_clock_ctrl_out, NULL, NULL, d);
             io_sethandler(0x0534, 1, pc98_bx4_cpu_mode_in, NULL, NULL,
                           pc98_bx4_cpu_mode_out, NULL, NULL, d);
+            hlt_hook      = pc98_bx4_hlt;
+            hlt_hook_priv = d;
             io_sethandler(0x063d, 1, pc98_bx4_strap_in, NULL, NULL, NULL, NULL, NULL, d);
             io_sethandler(0x063e, 2, pc98_bx4_063x_in, NULL, NULL, pc98_bx4_063x_out, NULL, NULL, d);
             io_sethandler(0x0140, 15, pc98_xprn_in, NULL, NULL, pc98_xprn_out, NULL, NULL, d);
@@ -4535,7 +4612,8 @@ pc98_mb_reset(void *priv)
     pc98_mb_t *d = (pc98_mb_t *) priv;
     d->sdip_bank = d->display_frequency = 0;
     d->bx4_clock_ctrl[0] = d->bx4_clock_ctrl[1] = 0;
-    d->bx4_cpu_mode = 0;
+    d->bx4_cpu_mode       = 0;
+    d->bx4_cpu_mode_reset = 0;
     d->bx4_063f     = 0x6c;
     d->xprn_mode   = 0x00;
     d->xprn_ecp[0] = 0xff;
@@ -4603,7 +4681,6 @@ pc98_mb_reset(void *priv)
     d->fdc_3mode_dev_sel = 2;
     d->fdc_3mode_144[0]  = 0;
     d->fdc_3mode_144[1]  = 0;
-    d->fdc_3mode_set[0]  = d->fdc_3mode_set[1] = 0;
     d->nmi_ff            = 0;
     picintc((1u << 0) | (1u << 1) | (1u << 2) | (1u << 4) | (1u << 10) | (1u << 11));
     /* Power-on state: both shutdown flags inactive, so the reset entry point
@@ -4692,6 +4769,10 @@ void
 pc98_mb_close(void *priv)
 {
     pc98_mb_t *d = (pc98_mb_t *) priv;
+    if (hlt_hook_priv == d) {
+        hlt_hook      = NULL;
+        hlt_hook_priv = NULL;
+    }
     speaker_set_pc98_state(0, 0);
     if (PC98_MODEL_IS_486(d->model) || (d->model == PC98_MODEL_DA))
         pc98_sdip_save(d);
@@ -4779,6 +4860,7 @@ pc98_mb_init(const device_t *info)
     if (d->model == PC98_MODEL_BX4) {
         pc98_simm_layout(d);
         pc98_simm_set_flat(d);
+        pc98_simm_check_saved(d);
         d->simm_decoding = -1;
         mem_mapping_add(&d->simm_map, d->simm_fixed, PC98_SIMM_TOP - d->simm_fixed,
                         pc98_simm_rb, pc98_simm_rw, pc98_simm_rl,

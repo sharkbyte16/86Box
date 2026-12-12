@@ -72,7 +72,7 @@ All ports listed in the audit for PC-9801VX, PC-9801DA, PC-9821Ap2, PC-9801BX4, 
 ### Keyboard
 
 * Command `9Ch` (typematic) is acknowledged and applies the decoded initial delay and repeat rate (`kbd_repeat_delay_ms`, `kbd_repeat_rate_ms`) to both emulated and host repeat scheduling.
-* Command `95h` (Windows-key / extended mode) is acknowledged (`FAh`), accepts its mode byte (`kbd_ext_mode`), and acknowledges it (`FAh`).
+* Command `95h` (Windows-key / extended mode) is acknowledged (`FAh`), accepts its mode byte (`kbd_ext_mode`), and acknowledges it (`FAh`). Mode `03h` makes the keyboard send right Shift as `7Dh` and the Windows and Application keys as `77h`-`79h`; other modes send right Shift as `70h` and drop `75h` and up.
 * Command `96h` is acknowledged (`FAh A0h 85h`).
 
 ### Lower priority / intentionally unimplemented
@@ -91,7 +91,8 @@ port numbers:
 * PC-9821 Windows Sound System block (F40h–F4Bh) and A460h.
 * PC-9801-55 SCSI registers.
 * Second RS-232C port on 238h (`serial_setup`).
-* CL-GD5428/5430 window accelerator board ports.
+* CL-GD54xx window accelerator board ports: NEC FA2h/FAAh and CA0h/C50h,
+  MELCO and I-O DATA 40E0h-5AE0h (see pc98-window-accelerators.md).
 * PCI configuration ports CF8h/CFCh.
 
 ## Not applicable
@@ -103,6 +104,7 @@ Not needed unless the matching machine or board is added:
 * 98NOTE, PCMCIA, RED WOOD and Golden Gate chipsets.
 * CanBe, FC-98, PC-98GS.
 * High-resolution-only ports: mouse at 61h–67h, 91h/93h.
-* Cassette (CMT), GP-IB, PC-9801-14 music, 2D floppy, PC-9801-92 SCSI and
-  video capture boards.
+* Cassette (CMT), GP-IB, 2D floppy, PC-9801-92 SCSI and video capture
+  boards. (The PC-9801-14 music board, listed here when the audit was
+  written, is now emulated: `src/sound/snd_pc98_14.c`.)
 * V33A/V50 internal registers.

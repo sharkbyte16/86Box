@@ -134,9 +134,11 @@ After POST with the factory setting the emulated block reads
 `20 FF FF 04 13 08 CC 7F A2` on a real Xe10 (only the PIO capture register
 differs), with 0C24h DCh and A460h 73h, as here. The codec's interrupt reaches
 INT5. The semantics follow NP2kai's cbus/cs4231io.c ("Mate-X PCM"). On the
-real Xe10 the built-in sound being on also makes a fitted PC-9801-86 board's
-OPNA read FFh; that interaction is not modelled, so with both fitted A460h
-reads the AND of the two.
+real Xe10 the built-in sound being on also takes A460h over from a fitted
+PC-9801-86 board and makes the board's OPNA read FFh. The A460h part is
+modelled (the -86 board leaves A460h reads to the built-in sound while it
+claims the port, so A460h reads 73h); the OPNA part is not, and A460h writes
+still reach the -86 board.
 
 ### CG backup RAM (18F0h/18F2h)
 
@@ -195,7 +197,11 @@ whose results the ITF saves in CG 562Ah/562Bh (F800:546F-551A), reads FFFFh.
 * **The keyboard** answers host commands `95h` (extended mode byte, `FAh`),
   `96h` (`FAh A0h 85h`), `9Ch` (typematic delay and rate applied), `9Dh`
   (LEDs, `FAh`), `9Fh` (`FAh A0h 80h`), and NAKs unknown commands; the ITF
-  sets the LEDs with `9Dh` at `F800:4F06`.
+  sets the LEDs with `9Dh` at `F800:4F06`. Mode byte `03h` turns on the
+  PC-9801-119 keys: right Shift as `7Dh` and left Windows, right Windows and
+  Application as `77h`, `78h` and `79h` (host Windows and Menu keys). In any
+  other mode, and after a keyboard reset, right Shift is `70h` and the others
+  are not sent, as in NP2kai's keystat.c. Host F13 is VF5 (`56h`).
 * **The C-BUS I/O wait**: about 1.2 us per transfer to ports below 0100h and
   3FD9h-3FDFh (src/cpu/pc98_wait.c), as on the Ap2. The ITF's 8253 tests
   depend on it: with the accurate PIT it latched counter 0 two OUTs after
@@ -359,7 +365,8 @@ None of these stops POST or booting.
   they select, and the MiSTer core (built from a real Xe10) does not slow its
   CPU for the setting either. 86Box keeps the configured speed; the latches,
   the 0534h reset and the BIOS data area behave as on the machine.
-* The built-in PCM's control over a fitted PC-9801-86 board (see above).
+* A fitted PC-9801-86 board's OPNA keeps answering while the built-in PCM is
+  on (see above); only its A460h reads give way.
 * The IDE BIOS uses a fixed 8-head, 17-sector logical geometry; an image laid
   out with another geometry, such as a 4-head SASI-style HDI, loads the wrong
   sectors after the IPL. This is the firmware's own limit.
