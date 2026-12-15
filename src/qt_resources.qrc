@@ -252,6 +252,7 @@
         <file alias="logo_ibm.png">qt/assets/systemicons/logo_ibm.png</file>
         <file alias="logo_intel_inside.png">qt/assets/systemicons/logo_intel_inside.png</file>
         <file alias="logo_intel_pentium.png">qt/assets/systemicons/logo_intel_pentium.png</file>
+        <file alias="logo_jmw.png">qt/assets/systemicons/logo_jmw.png</file>
         <file alias="logo_laser.png">qt/assets/systemicons/logo_laser.png</file>
         <file alias="logo_memo.png">qt/assets/systemicons/logo_memo.png</file>        		
         <file alias="logo_msi.png">qt/assets/systemicons/logo_msi.png</file>        		
