@@ -293,6 +293,7 @@ extern void fdc_set_base(fdc_t *fdc, int base);
 extern void fdc_set_irq(fdc_t *fdc, int irq);
 extern void fdc_set_dma_ch(fdc_t *fdc, int dma_ch);
 extern void fdc_set_host(fdc_t *fdc, const fdc_host_t *host, void *priv);
+extern void fdc_write_sector_ready(fdc_t *fdc);
 extern int  fdc_getdata(fdc_t *fdc, int last);
 extern int  fdc_data(fdc_t *fdc, uint8_t data, int last);
 
@@ -326,6 +327,7 @@ extern const device_t fdc_ibm5140_device;
 extern const device_t fdc_tandy2k_device;
 extern const device_t fdc_at_device;
 extern const device_t fdc_hosted_device;
+extern const device_t fdc_hosted_nec_device;
 extern const device_t fdc_at_sec_device;
 extern const device_t fdc_at_ter_device;
 extern const device_t fdc_at_qua_device;

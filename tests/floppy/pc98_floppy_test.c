@@ -118,6 +118,20 @@ void  *hlt_hook_priv         = NULL;
 int keyboard_repeat_mode = 0;
 
 void
+keyboard_update_states(uint8_t cl, uint8_t nl, uint8_t sl, uint8_t kl)
+{
+    (void) cl;
+    (void) nl;
+    (void) sl;
+    (void) kl;
+}
+
+void
+pc9821ap_ide_restart(void)
+{
+}
+
+void
 keyboard_repeat_host_start(uint32_t *last_ms)
 {
     *last_ms = 0;
@@ -208,6 +222,14 @@ void
 timer_disable(pc_timer_t *t)
 {
     t->flags &= ~TIMER_ENABLED;
+}
+void
+timer_on_auto(pc_timer_t *t, double period)
+{
+    if (period > 0.0)
+        timer_set_delay_u64(t, (uint64_t) (period * TIMER_USEC));
+    else
+        timer_disable(t);
 }
 void
 timer_add(pc_timer_t *t, void (*cb)(void *), void *p, int start)
@@ -307,6 +329,11 @@ void
 pc98_26k_set_internal_bios(int enable)
 {
     (void) enable;
+}
+void
+pc9801_video_memsw_commit(void *priv)
+{
+    (void) priv;
 }
 void
 pc9801_video_set_display_freq(void *priv, uint8_t freq)
@@ -466,6 +493,23 @@ nvr_path(char *p)
 {
     return p;
 }
+
+/* The BX4 calendar ports share the motherboard's NVR clock. */
+int              nvr_dosave;
+static struct tm rtc_time = { .tm_year = 100, .tm_mday = 1, .tm_wday = 6 };
+
+void
+nvr_time_get(void *priv)
+{
+    *(struct tm *) priv = rtc_time;
+}
+
+void
+nvr_time_set(void *priv)
+{
+    rtc_time = *(const struct tm *) priv;
+}
+
 static char rtc_nvr_request[64];
 static char sdip_test_file[64];
 FILE *
@@ -561,6 +605,7 @@ setup(pc98_mb_t *board, fdc_t *fdc)
     board->dsw3 = PC98_VX_DSW3_DEFAULT;
     timer_add(&board->seek_irq_timer[0], pc98_seek_irq_640_tick, board, 0);
     timer_add(&board->seek_irq_timer[1], pc98_seek_irq_1mb_tick, board, 0);
+    timer_add(&board->rtc_tp_timer, pc98_rtc_tp_tick, board, 0);
     fdd_set_type(&drives[0], fdd_get_from_internal_name("35_2hd_nec"));
     fdc_reset(fdc);
     pc98_mb_reset(board);
@@ -892,10 +937,11 @@ test_pio_write_payload(void)
             const uint8_t write[]  = { 0x45, 0, 0, 0, 1, 3, 1, 0x1b, 0xff };
             command(&b, bank, write, sizeof(write));
             CHECK(b.fdc_route_lock && !f.dma);
-            (void) fdc_getdata(&f, 0);
+            CHECK((fdc_in(bank ? 0x90 : 0xc8, &b) & 0xf0) == 0x30);
+            fdc_ctrl.write_sector_ready(&f); /* The decoder found a matching ID. */
+            CHECK((fdc_in(bank ? 0x90 : 0xc8, &b) & 0xf0) == 0xb0);
             fdc_out(bank ? 0x92 : 0xca, 0xa5, &b); /* First payload byte. */
-            CHECK(f.dat == 0xa5);
-            (void) fdc_getdata(&f, 0); /* Media requests the next PIO payload byte. */
+            CHECK(fdc_getdata(&f, 0) == 0xa5);
             CHECK((fdc_in(bank ? 0x90 : 0xc8, &b) & 0xf0) == 0xb0);
             fdc_out(bank ? 0x92 : 0xca, payload[byte], &b);
             CHECK(f.dat == payload[byte]);
@@ -906,6 +952,92 @@ test_pio_write_payload(void)
             fifo_close(f.fifo_p);
         }
     }
+}
+
+static void
+test_sector_results(uint32_t flags)
+{
+    /* Replay the V200 sector boundaries directly on the shared 765. */
+    static const struct {
+        uint8_t cmd, head, r, eot, tc, wrong_am;
+        uint8_t result[7];
+    } cases[] = {
+        { 0x46, 0, 18, 18, 0, 0, { 0x40, 0x80, 0, 79, 0, 18, 2 } },
+        { 0x45, 1, 18, 18, 0, 0, { 0x44, 0x80, 0, 79, 1, 18, 2 } },
+        { 0x09, 0, 18, 18, 0, 0, { 0x40, 0x80, 0, 79, 0, 18, 2 } },
+        { 0x46, 0, 18, 18, 1, 0, { 0x00, 0, 0, 80, 0, 1, 2 } },
+        { 0xc6, 1, 18, 18, 0, 0, { 0x44, 0x80, 0, 79, 1, 18, 2 } },
+        { 0xc6, 0, 18, 18, 1, 0, { 0x00, 0, 0, 79, 1, 1, 2 } },
+        { 0xc6, 1, 18, 18, 1, 0, { 0x04, 0, 0, 80, 0, 1, 2 } },
+        { 0x46, 0, 2, 2, 0, 1, { 0x00, 0, 0x40, 79, 0, 2, 2 } },
+        { 0x66, 0, 2, 2, 0, 1, { 0x40, 0x80, 0x40, 79, 0, 2, 2 } },
+        { 0x4c, 0, 1, 2, 0, 1, { 0x00, 0, 0x40, 79, 0, 1, 2 } },
+    };
+    pc98_mb_t b;
+    fdc_t     f;
+    setup(&b, &f);
+    f.flags = flags;
+    f.dor   = 0x1c;
+    f.stat  = 0x80;
+    drives[0].empty        = 0;
+    drives[0].motoron      = 1;
+    drives[0].ready_spinup = 0;
+    for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        const uint8_t cmd[] = { cases[i].cmd, cases[i].head << 2, 79, cases[i].head,
+                                cases[i].r, 2, cases[i].eot, 0x1b, 0xff };
+        uint8_t res[7] = { 0 };
+        for (unsigned j = 0; j < sizeof(cmd); j++)
+            fdc_write(0x3f5, cmd[j], &f);
+        CHECK(f.interrupt == (cases[i].cmd & 0x1f));
+        f.tc = cases[i].tc;
+        if (cases[i].wrong_am)
+            fdc_set_wrong_am(&f);
+        fdc_sector_finishread(&f);
+        CHECK(f.paramstogo == 7);
+        for (unsigned j = 0; j < sizeof(res); j++)
+            res[j] = fdc_read(0x3f5, &f);
+        CHECK(!memcmp(res, cases[i].result, sizeof(res)));
+    }
+    fifo_close(f.fifo_p);
+}
+
+static void
+test_write_underrun(uint32_t flags, int fifo)
+{
+    pc98_mb_t b;
+    fdc_t     f;
+    setup(&b, &f);
+    f.flags = flags;
+    f.dor   = 0x1c;
+    f.stat  = 0x80;
+    drives[0].empty        = 0;
+    drives[0].motoron      = 1;
+    drives[0].ready_spinup = 0;
+    if (fifo) {
+        const uint8_t configure[] = { 0x13, 0, 0, 0 }; /* One-byte threshold. */
+        for (unsigned i = 0; i < sizeof(configure); i++)
+            fdc_write(0x3f5, configure[i], &f);
+        CHECK(f.fifo);
+    }
+    const uint8_t pio_write[] = { 0x03, 0xef, 0x03, 0x45, 0, 0, 0, 1, 2, 1, 0x1b, 0xff };
+    for (unsigned i = 0; i < sizeof(pio_write); i++)
+        fdc_write(0x3f5, pio_write[i], &f);
+    CHECK(f.stat == 0x30);
+    fdc_ctrl.write_sector_ready(&f);
+    CHECK(f.stat == 0xb0);
+    fdc_write(0x3f5, 0x5a, &f);
+    CHECK(fdc_getdata(&f, 0) == 0x5a);
+    CHECK(fdc_getdata(&f, 0) == ((flags & FDC_FLAG_NSC) ? 0x5a : 0));
+    CHECK(f.stat == ((flags & FDC_FLAG_PC98) ? 0xb0 : 0x30));
+    fdc_write(0x3f5, 0xa5, &f);
+    CHECK(fdc_getdata(&f, 1) == ((flags & FDC_FLAG_PC98) ? 0xa5 : (flags & FDC_FLAG_NSC) ? 0x5a : 0));
+    fdc_sector_finishread(&f);
+    const uint8_t expected[] = { 0x40, 0x10, 0, 0, 0, 1, 2 };
+    CHECK(f.paramstogo == 7);
+    for (unsigned i = 0; i < sizeof(expected); i++)
+        CHECK(fdc_read(0x3f5, &f) == expected[i]);
+    CHECK(f.stat == 0x80);
+    fifo_close(f.fifo_p);
 }
 
 static void
@@ -961,10 +1093,13 @@ test_reset_routes(void)
         CHECK(!b.fdc_route_lock);
         CHECK(f.stat == 0);
         fdc_out(ctrl, 0, &b);
-        fire(&f.timer);
+        CHECK(!timer_is_enabled(&f.timer));
         CHECK(f.stat == 0x80);
-        CHECK(f.reset_stat == 4); /* Reset notifications do not count installed drives. */
-        CHECK(asserted_irqs & (1u << (bank ? 10 : 11)));
+        /* The ready changes are pending as the reset ends, and only when a
+         * drive is READY (HSFLOP.PDR expects no interrupt otherwise). */
+        CHECK(f.reset_stat == (fdc_pc98_any_ready(&f) ? 4 : 0));
+        if (fdc_pc98_any_ready(&f))
+            CHECK(asserted_irqs & (1u << (bank ? 10 : 11)));
         fifo_close(f.fifo_p);
     }
 }
@@ -989,11 +1124,11 @@ test_reset_across_identities(void)
             select_bank(&b, !bank);
             fdc_out(release_port, 0, &b);
             CHECK(f.dor & 4);
-            CHECK(timer_is_enabled(&f.timer));
+            CHECK(!timer_is_enabled(&f.timer));
             CHECK(f.dma_ch == (bank ? 3 : 2) && f.irq == (bank ? 10 : 11));
-            fire(&f.timer);
-            CHECK(f.stat == 0x80 && f.reset_stat == 4);
-            CHECK(asserted_irqs & (1u << (bank ? 10 : 11)));
+            CHECK(f.stat == 0x80 && f.reset_stat == (fdc_pc98_any_ready(&f) ? 4 : 0));
+            if (fdc_pc98_any_ready(&f))
+                CHECK(asserted_irqs & (1u << (bank ? 10 : 11)));
             CHECK(!drq[2] && !drq[3]);
             /* Repeat the exact per-port bytes: the physical level, rather
              * than either identity's stale previous value, determines edges. */
@@ -1159,6 +1294,89 @@ read_sector(pc98_mb_t *b)
 }
 
 static void
+test_pio_write_sector(pc98_mb_t *b, int turbo, int stall)
+{
+    const uint8_t pio[]   = { 0x03, 0xef, 0x03 };
+    const uint8_t dma[]   = { 0x03, 0xef, 0x02 };
+    const uint8_t write[] = { 0x45, 4, 0, 1, 2, 3, 2, 0x1b, 0xff };
+    const uint8_t read[]  = { 0x46, 4, 0, 1, 2, 3, 2, 0x1b, 0xff };
+    uint8_t       res[7]  = { 0 };
+    unsigned      sent    = 0;
+
+    fdd_set_turbo(&drives[0], turbo);
+    fdd_do_seek(&drives[0], 0); /* Build the sector list for the selected mode. */
+    command(b, 1, pio, sizeof(pio));
+    command(b, 1, write, sizeof(write));
+    CHECK((fdc_in(0x90, b) & 0xf0) == 0x30);
+    for (unsigned i = 0; i < 400000; i++) {
+        const uint8_t msr = fdc_in(0x90, b) & 0xf0;
+        if (msr == 0xd0)
+            break;
+        if (msr == 0xb0 && !stall)
+            fdc_out(0x92, (uint8_t) (sent++ ^ 0x5a), b);
+        if (!tick(b))
+            break;
+    }
+    CHECK(sent == (stall ? 0 : 1024));
+    CHECK(result(b, 1, res) == 7);
+    CHECK(res[0] == 0x44 && res[1] == (stall ? 0x10 : 0x80) && !res[2]);
+    CHECK(res[3] == 0 && res[4] == 1 && res[5] == 2 && res[6] == 3);
+
+    /* Reload the backing image so the decoder cannot return cached data. */
+    fdd_do_seek(&drives[0], 0);
+    command(b, 1, dma, sizeof(dma));
+    dma_count  = 0;
+    dma_length = 1024;
+    command(b, 1, read, sizeof(read));
+    for (unsigned i = 0; i < 400000 && (fdc_in(0x90, b) & 0xf0) != 0xd0; i++)
+        if (!tick(b))
+            break;
+    CHECK(result(b, 1, res) == 7 && res[0] == 4 && !res[1] && !res[2]);
+    CHECK(dma_count == 1024);
+    uint8_t expected[1024];
+    for (unsigned i = 0; i < sizeof(expected); i++)
+        expected[i] = stall ? 0 : (uint8_t) (i ^ 0x5a);
+    CHECK(!memcmp(dma_bytes, expected, sizeof(expected)));
+    fdd_set_turbo(&drives[0], 0);
+}
+
+static void
+test_short_read(pc98_mb_t *b, uint8_t *sector, int turbo)
+{
+    /* Replace the in-memory track with two 128-byte sectors. Both use
+     * the first 128 bytes of the fixture's pattern. */
+    fdd_drive_t *drv  = &drives[0];
+    uint8_t      id[] = { 0, 0, 1, 0 };
+
+    fdd_set_turbo(drv, turbo);
+    uint16_t pos = d86f_prepare_pretrack(drv, 0, 0);
+    pos = d86f_prepare_sector(drv, 0, pos, id, sector, 128, 22, 54, 0);
+    id[2] = 2;
+    d86f_prepare_sector(drv, 0, pos, id, sector, 128, 22, 54, SECTOR_CRC_ERROR);
+
+    for (uint8_t r = 1; r <= 2; r++) {
+        const uint8_t read[] = { 0x46, 0, 0, 0, r, 0, r, 0x1b, 17 };
+        uint8_t       res[7] = { 0 };
+
+        dma_count  = 0;
+        dma_length = 256; /* Leave TC inactive so it cannot mask an overlong read. */
+        memset(dma_bytes, 0, sizeof(dma_bytes));
+        command(b, 1, read, sizeof(read));
+        for (unsigned i = 0; i < 200000 && (fdc_in(0x90, b) & 0xf0) != 0xd0; i++)
+            if (!tick(b))
+                break;
+        CHECK(result(b, 1, res) == 7);
+        CHECK(dma_count == 17);
+        CHECK(!memcmp(dma_bytes, sector, 17));
+        CHECK(res[0] == 0x40);
+        CHECK(res[1] == (r == 1 ? 0x80 : 0x20));
+        CHECK(res[2] == (r == 1 ? 0 : 0x20));
+    }
+    fdd_set_turbo(drv, 0);
+    fdd_do_seek(drv, 0);
+}
+
+static void
 test_turbo_read_id(pc98_mb_t *b)
 {
     const uint8_t id[] = { 0x4a, 0 };
@@ -1248,6 +1466,11 @@ test_real_media_resets(void)
     drives[0].empty = 0;
     fdd_do_seek(&drives[0], 0);
     read_sector(&b); /* Fresh emulator startup. */
+    for (int turbo = 0; turbo < 2; turbo++) {
+        test_short_read(&b, sector, turbo);
+        test_pio_write_sector(&b, turbo, 0);
+        test_pio_write_sector(&b, turbo, 1);
+    }
     test_turbo_read_id(&b);
     test_read_id_then_seek_sense(&b);
     /* Retaining a mounted IMG across a motherboard/core reset must not
@@ -1583,25 +1806,33 @@ test_bx4_sdip(void)
     fifo_close(f.fifo_p);
 }
 
-/* Poll READY once; return the attention ST0 read back through SIS on the
- * selected identity, or 0. */
+/* Read one queued READY change through SENSE INTERRUPT STATUS. */
 static uint8_t
-ready_attention(pc98_mb_t *b)
+read_ready_attention(pc98_mb_t *b, unsigned bank)
 {
-    const unsigned bank = pc98_fdc_selected_bank(b);
-    asserted_irqs       = 0;
-    pc98_fdc_ready_poll(b);
-    CHECK(!b->sis_q_n[!bank]);
     if (!b->sis_q_n[bank])
         return 0;
-    CHECK(b->sis_q_n[bank] == 1);
+    asserted_irqs = 0;
     fire(&b->seek_irq_timer[bank]);
     CHECK(asserted_irqs & (1u << (bank ? 11 : 10)));
+    /* A READY change is no seek: DnB stays clear, or HSFLOP.PDR drops it. */
+    CHECK((fdc_in(bank ? 0x90 : 0xc8, b) & 0x0f) == 0);
     const uint8_t sis[]  = { 0x08 };
     uint8_t       res[7] = { 0 };
     command(b, bank, sis, sizeof(sis));
     CHECK(result(b, bank, res) == 2);
     return res[0];
+}
+
+/* An ordinary insertion or removal queues at most one attention. */
+static uint8_t
+ready_attention(pc98_mb_t *b)
+{
+    const unsigned bank = pc98_fdc_selected_bank(b);
+    pc98_fdc_ready_poll(b);
+    CHECK(!b->sis_q_n[!bank]);
+    CHECK(b->sis_q_n[bank] <= 1);
+    return read_ready_attention(b, bank);
 }
 
 /* fdd_load() without its loader table. */
@@ -1655,9 +1886,9 @@ test_ready_change_attention(void)
     CHECK(ready_attention(&b) == 0xc0); /* Insertion: READY rises. */
     CHECK(ready_attention(&b) == 0);
     fdd_close(&drives[0]);
-    CHECK(ready_attention(&b) == 0xc0); /* Removal: READY falls. */
+    CHECK(ready_attention(&b) == 0xc8); /* Removal: READY falls, NR set. */
 
-    /* A swap while paused leaves READY looking unchanged. */
+    /* A swap between polls reports removal followed by insertion. */
     insert_image(filename);
     fire(&drives[0].ready_timer);
     CHECK(ready_attention(&b) == 0xc0);
@@ -1665,7 +1896,10 @@ test_ready_change_attention(void)
     insert_image(filename);
     fire(&drives[0].ready_timer);
     CHECK(fdd_is_ready(&drives[0]));
-    CHECK(ready_attention(&b) == 0xc0);
+    pc98_fdc_ready_poll(&b);
+    CHECK(!b.sis_q_n[0] && b.sis_q_n[1] == 2);
+    CHECK(read_ready_attention(&b, 1) == 0xc8);
+    CHECK(read_ready_attention(&b, 1) == 0xc0);
     CHECK(ready_attention(&b) == 0);
 
     /* Deferred while a command owns the controller. */
@@ -1673,7 +1907,7 @@ test_ready_change_attention(void)
     fdd_close(&drives[0]);
     CHECK(ready_attention(&b) == 0);
     b.fdc_route_lock = 0;
-    CHECK(ready_attention(&b) == 0xc0);
+    CHECK(ready_attention(&b) == 0xc8);
 
     /* On the 640KB identity FRY is latched and starts set. */
     select_bank(&b, 0);
@@ -1697,7 +1931,7 @@ test_ready_change_attention(void)
     fdc_out(0xcc, 0x48, &b);
     fdc_out(0xcc, 0x18, &b);
     fdd_close(&drives[0]);
-    CHECK(ready_attention(&b) == 0xc0);
+    CHECK(ready_attention(&b) == 0xc8);
 
     /* AIE with FRY set forces READY again. */
     fdc_out(0xcc, 0x68, &b);
@@ -1728,9 +1962,30 @@ test_ready_change_attention(void)
 }
 
 static void
-test_model_a20_ports(void)
+test_model_cpu_ports(void)
 {
     pc98_mb_t b = { 0 };
+
+    /* Write bit 0 selects the CPU, bit 2 selects refresh. Bit 1 is ignored. */
+    static const uint8_t vx_status[] = { 0x09, 0x0b, 0x09, 0x0b, 0x0d, 0x0f, 0x0d, 0x0f };
+
+    b.model = PC98_MODEL_VX;
+    CHECK(pc98_cpu_itf_in(0xf0, &b) == 0x09);
+    for (unsigned value = 0; value < 256; value++) {
+        const unsigned before = cpu_resets;
+
+        rammask = 0xffffffffu;
+        pc98_cpu_reset_out(0xf0, value, &b);
+        CHECK(cpu_resets == before + 1);
+        CHECK(a20_in(0xf2, &b) == 0xff);
+        CHECK(pc98_cpu_itf_in(0xf0, &b) == vx_status[value & 7]);
+    }
+
+    b.model = PC98_MODEL_DA;
+    CHECK(pc98_cpu_itf_in(0xf0, &b) == 0xe9); /* No internal SASI or SCSI. */
+    b.model = PC98_MODEL_AP2;
+    CHECK(pc98_cpu_itf_in(0xf0, &b) == 0x40);
+
     for (unsigned model = PC98_MODEL_VX; model <= PC98_MODEL_DA; model++) {
         b.model = model;
         for (unsigned enabled = 0; enabled < 2; enabled++) {
@@ -1876,17 +2131,24 @@ test_bx4_simm_and_ports(void)
     CHECK(cal_irq_in(0x0128, &b) == 0xffu);
     pc98_mbcfg_out(0x0413, 0x01u, &b);
 
-    /* 0022h mode gate on 0020h, and 0128h calendar timer IRQ clear. */
+    /* Port 0020h still accepts RTC commands in extended mode. */
     rtc_out(0x0020, 0x23u, &b);
     CHECK(b.rtc_ctrl == 0x23u);
     rtc_ext_mode_out(0x0022, 0x10u, &b);
     CHECK(rtc_ext_mode_in(0x0022, &b) == 0x10u);
-    rtc_out(0x0020, 0x00u, &b);
-    CHECK(b.rtc_ctrl == 0x23u);
-    rtc_ext_mode_out(0x0022, 0x00u, &b);
-    asserted_irqs |= (1u << 15);
+
+    /* Strobe command 4 (64 Hz) and acknowledge the pulse at 0128h. */
     cal_irq_out(0x0128, 0x01u, &b);
+    rtc_out(0x0020, 0x04u, &b);
+    rtc_out(0x0020, 0x0cu, &b);
+    rtc_out(0x0020, 0x04u, &b);
+    CHECK(!(asserted_irqs & (1u << 15)));
+    const uint64_t start = tsc;
+    fire(&b.rtc_tp_timer);
+    CHECK(tsc - start == 15625);
+    CHECK(asserted_irqs & (1u << 15));
     CHECK(cal_irq_in(0x0128, &b) == 0x01u && !(asserted_irqs & (1u << 15)));
+    rtc_ext_mode_out(0x0022, 0x00u, &b);
 
     /* 98D7h mouse IRQ select & mask. */
     pc98_mouse_irq_out(0x98d7, 0x09u, &b); /* vec 4 -> IRQ 10, enabled */
@@ -1917,6 +2179,13 @@ main(void)
     test_specify_dma_mode();
     test_live_route_access();
     test_pio_write_payload();
+    test_sector_results(FDC_FLAG_PC98 | FDC_FLAG_NEC);
+    test_sector_results(FDC_FLAG_AT);
+    test_sector_results(FDC_FLAG_AT | FDC_FLAG_NSC);
+    test_write_underrun(FDC_FLAG_PC98 | FDC_FLAG_NEC, 0);
+    test_write_underrun(FDC_FLAG_AT, 0);
+    test_write_underrun(FDC_FLAG_AT, 1);
+    test_write_underrun(FDC_FLAG_AT | FDC_FLAG_NSC, 1);
     test_busy_fifo_writes();
     test_reset_routes();
     test_reset_across_identities();
@@ -1928,7 +2197,7 @@ main(void)
     test_ready_change_attention();
     test_rtc_reset();
     test_dma_address_gate();
-    test_model_a20_ports();
+    test_model_cpu_ports();
     test_kbd_commands();
     test_bx4_reset_latches();
     test_bx4_sdip();

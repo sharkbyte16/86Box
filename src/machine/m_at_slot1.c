@@ -1477,6 +1477,9 @@ machine_at_optiplexe1_init(const machine_t *model)
     device_add(&intel_flash_bxt_device);
     spd_register(SPD_TYPE_SDRAM, 0x7, 256);
 
+    if ((gfxcard[0] == VID_INTERNAL) && machine_get_vid_device(machine))
+        device_add(machine_get_vid_device(machine));
+
     return ret;
 }
 
@@ -1701,6 +1704,9 @@ machine_at_como_init(const machine_t *model)
     /* The LM78 Hardware Monitor on this board is optional. */
     if (enable_hwm)
         device_add(&lm78_device);
+
+    if ((gfxcard[0] == VID_INTERNAL) && machine_get_vid_device(machine))
+        device_add(machine_get_vid_device(machine));
 
     if (sound_card_current[0] == SOUND_INTERNAL)
         device_add(machine_get_snd_device(machine));
@@ -2360,13 +2366,79 @@ machine_at_p2bls_init(const machine_t *model)
     return ret;
 }
 
+static const device_config_t p3bf_config[] = {
+    // clang-format off
+    {
+        .name           = "bios",
+        .description    = "BIOS Version",
+        .type           = CONFIG_BIOS,
+        .default_string = "p3bf",
+        .default_int    = 0,
+        .file_filter    = NULL,
+        .spinner        = { 0 },
+        .selection      = { { 0 } },
+        .bios           = {
+            {
+                .name          = "Award Medallion BIOS v6.0 - Revision 1004",
+                .internal_name = "p3bf_1004",
+                .bios_type     = BIOS_NORMAL,
+                .files_no      = 1,
+                .local         = 0,
+                .size          = 262144,
+                .files         = { "roms/machines/p3bf/bx3f1004.awd", "" }
+            },
+            {
+                .name          = "Award Medallion BIOS v6.0 - Revision 1006",
+                .internal_name = "p3bf_1006",
+                .bios_type     = BIOS_NORMAL,
+                .files_no      = 1,
+                .local         = 0,
+                .size          = 262144,
+                .files         = { "roms/machines/p3bf/BX3F1006.AWD", "" }
+            },
+            {
+                .name          = "Award Medallion BIOS v6.0 - Revision 1008 Beta 004",
+                .internal_name = "p3bf",
+                .bios_type     = BIOS_NORMAL,
+                .files_no      = 1,
+                .local         = 0,
+                .size          = 262144,
+                .files         = { "roms/machines/p3bf/1008f.004", "" }
+            },
+            { .files_no = 0 }
+        },
+    },
+    { .name = "", .description = "", .type = CONFIG_END }
+    // clang-format on
+};
+
+
+const device_t p3bf_device = {
+    .name          = "ASUS P3B-F",
+    .internal_name = "p3bf",
+    .flags         = 0,
+    .local         = 0,
+    .init          = NULL,
+    .close         = NULL,
+    .reset         = NULL,
+    .available     = NULL,
+    .speed_changed = NULL,
+    .force_redraw  = NULL,
+    .config        = p3bf_config
+};
+
 int
 machine_at_p3bf_init(const machine_t *model)
 {
-    int ret;
+    int         ret;
+    const char *bios;
+    const char *fn;
 
-    ret = bios_load_linear("roms/machines/p3bf/1008f.004",
-                           0x000c0000, 262144, 0);
+    device_context(model->device);
+    bios = device_get_config_bios("bios");
+    fn   = device_get_bios_file(machine_get_device(machine), bios, 0);
+    ret  = bios_load_linear(fn, 0x000c0000, 262144, 0);
+    device_context_restore();
 
     if (bios_only || !ret)
         return ret;

@@ -215,6 +215,9 @@ int      pc98_wab_enabled                       = 0;              /* (C) video o
 uint32_t mem_size                               = 0;              /* (C) memory size (Installed on
                                                                          system board)*/
 uint32_t isa_mem_size                           = 0;              /* (C) memory size (ISA Memory Cards) */
+int      mem_ecc                                = 0;              /* (C) ECC memory modules installed */
+uint32_t mem_ecc_rate                           = 0;              /* (C) simulated correctable memory
+                                                                         errors per hour */
 int      cpu_use_dynarec                        = 0;              /* (C) cpu uses/needs Dyna */
 int      cpu                                    = 0;              /* (C) cpu type */
 int      fpu_type                               = 0;              /* (C) fpu type */
@@ -243,6 +246,7 @@ int      hook_enabled                           = 1;              /* (C) Keyboar
 int      test_mode                              = 0;              /* (C) Test mode */
 char     uuid[MAX_UUID_LEN]                     = { '\0' };       /* (C) UUID or machine identifier */
 int      sound_muted                            = 0;              /* (C) Is sound muted? */
+int      serial_board_type                      = 0;              /* (C) Standalone serial board */
 int      jumpered_internal_ecp_dma              = 0;              /* (C) Jumpered internal EPC DMA */
 int      inhibit_multimedia_keys;                                 /* (G) Inhibit multimedia keys on Windows. */
 int      force_10ms;                                              /* (C) Force 10ms CPU frame intervals. */
@@ -1859,6 +1863,41 @@ pc_send_cae(void)
     pc_send_ca(1);
 }
 
+/* Type an underscore on a PC-98: Shift with the RO key, as NP2kai's "Send
+   underscore" does, for host keyboards that have no JIS Ro key. Host scan
+   73h is the JIS Ro key, which the PC-98 keyboard translator maps to RO (33h)
+   under every host layout setting. A Shift the user already holds is left
+   alone. */
+void
+pc_send_underscore(void)
+{
+    const int shift_held = keyboard_recv(0x2a) || keyboard_recv(0x36);
+
+    if (!machine_has_bus(machine, MACHINE_PC98))
+        return;
+
+    keyboard_toggle_override();
+
+    if (!shift_held) {
+        keyboard_input(1, 0x2a); /* Left Shift pressed */
+        if (keyboard_get_in_reset())
+            goto cleanup;
+    }
+    keyboard_input(1, 0x73); /* Ro pressed */
+    if (keyboard_get_in_reset())
+        goto cleanup;
+    keyboard_input(0, 0x73); /* Ro released */
+    if (keyboard_get_in_reset())
+        goto cleanup;
+    if (!shift_held)
+        keyboard_input(0, 0x2a); /* Left Shift released */
+
+cleanup:
+    if (keyboard_get_in_reset())
+        keyboard_all_up();
+    keyboard_toggle_override();
+}
+
 /*
    Currently available API:
 
@@ -2292,9 +2331,9 @@ pc_run(void)
     }
 }
 
-/* Handler for the 1-second timer: sample the emulation speed. */
+/* Handler for the speed timer (every RUNCTL_SPEED_TICK_MS): sample the emulation speed. */
 void
-pc_onesec(void)
+pc_speed_tick(void)
 {
     runctl_speed_update();
 }

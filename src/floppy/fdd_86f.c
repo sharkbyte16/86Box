@@ -1833,7 +1833,8 @@ d86f_read_sector_id(void *priv, const int side, const int match)
                                If the two ID's are identical, then we do not need to do
                                anything regarding the sector size.
                              */
-                        }
+                        } else if (!drv->xfer.dma && ((dev->state == STATE_05_READ_ID) || (dev->state == STATE_09_READ_ID)))
+                            drv->ctrl->write_sector_ready(drv->ctrl_priv);
                         dev->state++;
                     } else {
                         if (dev->last_sector.id.c != dev->req_sector.id.c) {
@@ -1965,6 +1966,12 @@ d86f_read_sector_data(void *priv, const int side)
 
             if (dev->data_find.bytes_obtained == (crc_pos + drv->ctrl->get_gap(drv->ctrl_priv))) {
                 /* We've got the data. */
+                if (drv->d86f_handler.data_crc_ok != NULL) {
+                    const int crc_ok = drv->d86f_handler.data_crc_ok(drv, side);
+
+                    if (crc_ok >= 0)
+                        dev->calc_crc.word = crc_ok ? dev->track_crc.word : (dev->track_crc.word ^ 1);
+                }
                 if ((dev->calc_crc.word != dev->track_crc.word) &&
                     (dev->state != STATE_02_READ_DATA)) {
                     d86f_log("86F: Data CRC error: %04X != %04X (%08X)\n", dev->track_crc.word,
@@ -2583,9 +2590,6 @@ d86f_turbo_read(void *priv, const int side)
     fdd_drive_t * drv   = (fdd_drive_t *) priv;
     d86f_t *      dev   = (d86f_t *) drv->d86f_priv;
     uint8_t       dat   = 0;
-    const uint8_t flags = d86f_sector_flags(drv, side,
-                                            dev->req_sector.id.c, dev->req_sector.id.h,
-                                            dev->req_sector.id.r, dev->req_sector.id.n);
 
     if (drv->d86f_handler.read_data != NULL)
         dat = drv->d86f_handler.read_data(drv, side, dev->turbo_pos);
@@ -2596,20 +2600,23 @@ d86f_turbo_read(void *priv, const int side)
         /* Scan/compare command. */
         const int recv_data = d86f_get_data(drv, 0);
         d86f_compare_byte(drv, recv_data, dat);
-    } else {
-        if (dev->turbo_pos < (128UL << dev->req_sector.id.n)) {
-            if (dev->state != STATE_16_VERIFY_DATA) {
-                const int read_status = drv->ctrl->data(drv->ctrl_priv, dat,
-                                                 dev->turbo_pos == ((128UL << dev->req_sector.id.n) - 1));
-                if (read_status == -1)
-                    dev->dma_over++;
-            }
+    } else if (dev->state != STATE_16_VERIFY_DATA) {
+        /* DTL limits the transfer to the host, not the sector CRC check. */
+        const uint32_t len = d86f_get_data_len(drv);
+        if (dev->turbo_pos < len) {
+            const int read_status = drv->ctrl->data(drv->ctrl_priv, dat, dev->turbo_pos == len - 1);
+            if (read_status == -1)
+                dev->dma_over++;
         }
     }
 
     dev->turbo_pos++;
 
     if (dev->turbo_pos >= (128UL << dev->req_sector.id.n)) {
+        const uint8_t flags = d86f_sector_flags(drv, side,
+                                                dev->req_sector.id.c, dev->req_sector.id.h,
+                                                dev->req_sector.id.r, dev->req_sector.id.n);
+
         dev->data_find.sync_marks = dev->data_find.bits_obtained  =
                                     dev->data_find.bytes_obtained = 0;
         if ((flags & SECTOR_CRC_ERROR) && (dev->state != STATE_02_READ_DATA)) {
@@ -2864,11 +2871,34 @@ d86f_turbo_poll(void *priv, const int side)
             dev->state = STATE_IDLE;
             break;
 
+        case STATE_06_FIND_DATA:
+        case STATE_0C_FIND_DATA: {
+            const uint8_t flags = d86f_sector_flags(drv, side,
+                                                    dev->req_sector.id.c, dev->req_sector.id.h,
+                                                    dev->req_sector.id.r, dev->req_sector.id.n);
+            if (!!(flags & SECTOR_DELETED_DATA) != (dev->state == STATE_0C_FIND_DATA)) {
+                drv->ctrl->set_wrong_am(drv->ctrl_priv);
+                if (drv->xfer.sk) {
+                    dev->error_condition = 0;
+                    dev->state           = STATE_IDLE;
+                    drv->ctrl->sector_finishread(drv->ctrl_priv);
+                    return;
+                }
+            }
+            dev->state++;
+            break;
+        }
+
+        case STATE_05_READ_ID:
+        case STATE_09_READ_ID:
+            if (!drv->xfer.dma)
+                drv->ctrl->write_sector_ready(drv->ctrl_priv);
+            fallthrough;
         case STATE_02_READ_ID: case STATE_02_FIND_DATA:
-        case STATE_05_READ_ID: case STATE_05_FIND_DATA:
-        case STATE_06_READ_ID: case STATE_06_FIND_DATA:
-        case STATE_09_READ_ID: case STATE_09_FIND_DATA:
-        case STATE_0C_READ_ID: case STATE_0C_FIND_DATA:
+        case STATE_05_FIND_DATA:
+        case STATE_06_READ_ID:
+        case STATE_09_FIND_DATA:
+        case STATE_0C_READ_ID:
         case STATE_11_READ_ID: case STATE_11_FIND_DATA:
         case STATE_16_READ_ID: case STATE_16_FIND_DATA:
             dev->state++;
@@ -3195,7 +3225,10 @@ d86f_prepare_sector(void *priv, const int side, const int prev_pos, uint8_t *id_
     d86f_t *       dev = (d86f_t *) drv->d86f_priv;
     int            i;
 
-    if (fdd_get_turbo(drv) && (dev->version == 0x0063)) {
+    /* Keep the turbo sector list whatever the drive's current turbo
+       setting: turbo can be turned on while this track is under the
+       head, and turbo reads look sectors up here without reseeking. */
+    if (dev->version == 0x0063) {
         sector_t *s = (sector_t *) calloc(1, sizeof(sector_t));
         s->c     = id_buf[0];
         s->h     = id_buf[1];
