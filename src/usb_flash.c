@@ -72,8 +72,8 @@ static const uint8_t usb_flash_dev_desc[18] = {
     0x10, 0x01, /* bcdUSB 1.10 */
     0x00, 0x00, 0x00, /* class in the interface (BOT 1.0 s4.1, p. 9 / PDF 9) */
     64,         /* bMaxPacketSize0 */
-    0x00, 0x00, /* idVendor */
-    0x07, 0x00, /* idProduct */
+    0x09, 0x12, /* idVendor: 1209h (pid.codes) */
+    0xb6, 0x86, /* idProduct: 86B6h */
     0x00, 0x01, /* bcdDevice */
     1, 2, 3,    /* iManufacturer, iProduct, iSerialNumber */
     1           /* bNumConfigurations */
@@ -864,7 +864,8 @@ usb_flash_reconcile(int at_reset)
                 thread_release_mutex(usb_flash_mutex);
             } else {
                 char msg[8192];
-                snprintf(msg, sizeof(msg), "USB flash drive %s: port %s is not free\n", e->fn, e->label);
+                snprintf(msg, sizeof(msg), "USB flash drive %.*s: port %.*s is not free\n",
+                         MAX_IMAGE_PATH_LEN - 1, e->fn, USB_PORT_LABEL - 1, e->label);
                 ui_msgbox_header(MBX_WARNING, NULL, msg);
                 usb_dev_remove(&s->bot.usb);
                 fclose(s->fp);
