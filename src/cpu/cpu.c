@@ -712,6 +712,12 @@ cpu_is_eligible(const cpu_family_t *cpu_family, int cpu, int machine)
     if (machine_s->init == machine_pc9801vx_init && ((cpu_s->rspeed != 8000000 && cpu_s->rspeed != 10000000) || cpu_s->multi != 1.0))
         return 0;
 
+    /* The EC 1834 runs its K1810WM86 at 4.9152 MHz. The bus tolerance can't
+       tell that from the Mazovia 1016's 4.77 MHz. */
+    if ((cpu_family->package & CPU_PKG_8086_MAZOVIA) &&
+        ((machine_s->init == machine_xt_ec1834_init) != (cpu_s->rspeed == 4915200)))
+        return 0;
+
     if (machine_s->init == machine_pc9801da_init) {
         const device_t *cfg_device = machine_get_device(machine);
         const int       upgraded   = cfg_device && config_get_int(cfg_device->name, "skip_timer_checks", 0);
@@ -817,6 +823,11 @@ cpu_is_eligible(const cpu_family_t *cpu_family, int cpu, int machine)
     }
 
     bus_speed = cpu_s->rspeed / cpu_s->multi;
+
+    /* Require a documented bus limit for overclocked Pentium OverDrive profiles. */
+    if ((cpu_s->cpu_type == CPU_P24T) && (cpu_s->rspeed > 83333333) &&
+        (bus_speed > machine_s->cpu.max_bus))
+        return 0;
 
     /* Minimum bus speed with ~0.84 MHz (for 8086) tolerance. */
     if (machine_s->cpu.min_bus && (bus_speed < (machine_s->cpu.min_bus - 840907)))

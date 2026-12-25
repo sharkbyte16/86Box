@@ -1,7 +1,7 @@
 msgid ""
 msgstr ""
-"PO-Revision-Date: 2026-12-15 04:47+0000\n"
-"Last-Translator: Alexander Babikov <lemondrops358@gmail.com>\n"
+"PO-Revision-Date: 2026-12-25 10:15+0000\n"
+"Last-Translator: lcpmd <141961472+lcpmd@users.noreply.github.com>\n"
 "Language-Team: Russian <https://weblate.86box.net/projects/86box/86box/ru/>\n"
 "Language: ru-RU\n"
 "MIME-Version: 1.0\n"
@@ -9,7 +9,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=3; plural=n%10==1 && n%100!=11 ? 0 : n%10>=2 && "
 "n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2;\n"
-"X-Generator: Weblate 5.12.2\n"
+"X-Generator: Weblate 2026.12.2\n"
 "X-Language: ru_RU\n"
 "X-Source-Language: en_US\n"
 
@@ -471,9 +471,6 @@ msgstr ""
 msgid "&Mute"
 msgstr "О&тключить звук"
 
-msgid "E&mpty"
-msgstr "П&устой"
-
 msgid "Reload previous image"
 msgstr "Перезагрузить предыдущий образ"
 
@@ -481,10 +478,10 @@ msgid "Mount &folder…"
 msgstr "Смонтировать &папку…"
 
 msgid "Mount folder (&High Sierra)…"
-msgstr ""
+msgstr "Смонтировать папку (&High Sierra)…"
 
 msgid "Mount folder (&UDF only)…"
-msgstr ""
+msgstr "Смонтировать папку (только &UDF)…"
 
 msgid "Preferences"
 msgstr "Параметры"
@@ -513,14 +510,8 @@ msgstr "OK"
 msgid "Cancel"
 msgstr "Отмена"
 
-msgid "&Default"
-msgstr "&По умолчанию"
-
 msgid "Language:"
 msgstr "Язык:"
-
-msgid "Gain"
-msgstr "Усиление"
 
 msgid "File name:"
 msgstr "Имя файла:"
@@ -530,9 +521,6 @@ msgstr "Размер диска:"
 
 msgid "RPM mode:"
 msgstr "RPM режим:"
-
-msgid "Progress:"
-msgstr "Прогресс:"
 
 msgid "Width:"
 msgstr "Ширина:"
@@ -555,12 +543,6 @@ msgstr "Производительность"
 msgid "Machine type:"
 msgstr "Тип машины:"
 
-msgid "[1989] i486 (Socket 168 and 1)"
-msgstr "[1989] i486 (Socket 168 и 1)"
-
-msgid "[1994] i486 (Miscellaneous)"
-msgstr "[1994] i486 (разное)"
-
 msgid "[1995] Socket 7 (Single Voltage)"
 msgstr "[1995] Socket 7 (без двойного питания)"
 
@@ -581,9 +563,6 @@ msgstr "ЦП:"
 
 msgid "CPU type:"
 msgstr "Тип ЦП:"
-
-msgid "Speed:"
-msgstr "Скорость:"
 
 msgid "Frequency:"
 msgstr "Частота:"
@@ -789,9 +768,6 @@ msgstr "Вывод MIDI:"
 msgid "Standalone MPU-401"
 msgstr "Отдельный MPU-401"
 
-msgid "Use FLOAT32 sound"
-msgstr "FLOAT32 звук"
-
 msgid "FM synth driver:"
 msgstr "Драйвер FM-синтезатора:"
 
@@ -823,13 +799,13 @@ msgid "Program"
 msgstr ""
 
 msgid "Stereo"
-msgstr ""
+msgstr "Стерео"
 
 msgid "Stereo Sound Module"
 msgstr ""
 
 msgid "&Add"
-msgstr ""
+msgstr "&Добавить"
 
 msgid "Audio file"
 msgstr ""
@@ -959,12 +935,6 @@ msgstr ""
 "Убирает ограничение скорости режима передачи данных IDE. Тайминги жёстких "
 "дисков и CD-ROM все ещё применяются."
 
-msgid "Hard disks:"
-msgstr "Жёсткие диски:"
-
-msgid "Firmware Version"
-msgstr "Версия прошивки"
-
 msgid "DSP Version"
 msgstr "Версия DSP"
 
@@ -977,7 +947,7 @@ msgid "Add &existing…"
 msgstr "&Выбрать…"
 
 msgid "&Add…"
-msgstr ""
+msgstr "&Добавить…"
 
 msgid "&Remove"
 msgstr "&Удалить"
@@ -1001,10 +971,10 @@ msgid "Onboard %1"
 msgstr ""
 
 msgid "Onboard controller"
-msgstr ""
+msgstr "Встроенный контроллер"
 
 msgid "No controller"
-msgstr ""
+msgstr "Нет контроллера"
 
 msgid "Size"
 msgstr "Размер"
@@ -1023,9 +993,6 @@ msgstr ""
 
 msgid "Do you want to save the configuration anyway?"
 msgstr "Вы всё равно хотите сохранить конфигурацию?"
-
-msgid "ID:"
-msgstr "ID:"
 
 msgid "Sectors:"
 msgstr "Секторы:"
@@ -1081,11 +1048,8 @@ msgstr "3,5\" 720k"
 msgid "3.5\" 1.44M"
 msgstr "3,5\" 1,44M"
 
-msgid "3.5\" 1.25M PC-98"
-msgstr "3,5\" 1,25M PC-98"
-
-msgid "3.5\" 1.44M 300/360 RPM"
-msgstr "3,5\" 1,44M 300/360 RPM"
+msgid "3.5\" 1.44M/1.25M 300/360 RPM"
+msgstr "3,5\" 1,44M/1,25M 300/360 RPM"
 
 msgid "3.5\" 2.88M"
 msgstr "3,5\" 2,88M"
@@ -1273,13 +1237,22 @@ msgstr "Звук"
 msgid "%1 (not detected)"
 msgstr "%1 (не обнаружено)"
 
-msgid "%1 Hz (host will resample)"
-msgstr ""
-
 msgid "Network"
 msgstr "Сеть"
 
 msgid "Receive IPv4 and ARP as 802.3 LLC/SNAP"
+msgstr ""
+
+msgid "Subnet:"
+msgstr ""
+
+msgid "Custom /24 subnet for this SLiRP adapter, only the first three octets are specified here. Leave empty for the default."
+msgstr ""
+
+msgid "Loopback (127.0.0.0/8), class D/E (224.0.0.0/3), and this network (0.0.0.0/24) prefixes are not permitted."
+msgstr ""
+
+msgid "This prefix is outside the private ranges (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16).  Internet access may be impaired."
 msgstr ""
 
 msgid "Ports (COM & LPT)"
@@ -1384,7 +1357,7 @@ msgstr "PCMCIA"
 msgid "PC Card bridge:"
 msgstr ""
 
-msgid "An Intel 82365SL-compatible PC Card (PCMCIA) controller with two sockets, as found in laptops and on PC Card adapter cards.\nDOS card and socket services, Windows 95/98 and Linux find it."
+msgid "Intel 82365SL-compatible PC Card controllers, as found in laptops and on PC Card adapter cards."
 msgstr ""
 
 msgid "Network:"
@@ -1434,9 +1407,6 @@ msgstr "Нажмите %1 или среднюю кнопку мыши, чтоб�
 
 msgid "Press %1 or side button to release mouse"
 msgstr "Нажмите %1 или боковую кнопку мыши, чтобы освободить курсор"
-
-msgid "Bus"
-msgstr "Шина"
 
 msgid "File"
 msgstr "Файл"
@@ -1965,7 +1935,7 @@ msgid "2.5 MHz"
 msgstr ""
 
 msgid "5 MHz"
-msgstr ""
+msgstr "5 МГц"
 
 msgid "Monitor in sleep mode"
 msgstr "Монитор в спящем режиме"
@@ -2229,10 +2199,10 @@ msgid "Select an icon"
 msgstr "Выберите значок"
 
 msgid "Use a custom icon:"
-msgstr ""
+msgstr "Использовать пользовательский значок:"
 
 msgid "Could not open the icon file."
-msgstr ""
+msgstr "Не удалось открыть файл значка."
 
 msgid "C&lone…"
 msgstr "К&лонировать…"
@@ -2282,12 +2252,6 @@ msgstr "Сбой при удалении папки"
 msgid "Some files in the machine's directory were unable to be deleted. Please delete them manually."
 msgstr "Некоторые файлы в папке машины невозможно удалить. Пожалуйста, удалите их вручную."
 
-msgid "Build"
-msgstr "Сборка"
-
-msgid "Version"
-msgstr "Версия"
-
 msgid "An update to 86Box is available: %1 %2"
 msgstr "Доступно обновление для 86Box: %1 %2"
 
@@ -2323,12 +2287,6 @@ msgstr "Нет скриншота"
 
 msgid "Search"
 msgstr "Поиск"
-
-msgid "Searching for VMs…"
-msgstr "Поиск виртуальных машин…"
-
-msgid "Found %1"
-msgstr "Найдено %1"
 
 msgid "System"
 msgstr "Система"
@@ -2405,14 +2363,8 @@ msgstr "Невозможно прочитать файл"
 msgid "Unable to write file"
 msgstr "Невозможно записать файл"
 
-msgid "HDI or HDX images with a sector size other than 512 are not supported."
-msgstr "Образы HDI или HDX с размером сектора, отличным от 512, не поддерживаются."
-
 msgid "Disk image file already exists"
 msgstr "Файл образа диска уже существует"
-
-msgid "Please specify a valid file name."
-msgstr "Пожалуйста, укажите правильное имя файла."
 
 msgid "Disk image created"
 msgstr "Образ диска создан"
@@ -2693,6 +2645,9 @@ msgstr ""
 msgid "Device"
 msgstr "Устройство"
 
+msgid "Triggers (combined)"
+msgstr "Триггеры (совмещённые)"
+
 msgid "%1 (X axis)"
 msgstr "%1 (ось X)"
 
@@ -2700,7 +2655,7 @@ msgid "%1 (Y axis)"
 msgstr "%1 (ось Y)"
 
 msgid "No devices."
-msgstr ""
+msgstr "Нет устройств."
 
 msgid "Expansion bus devices"
 msgstr ""
@@ -3170,9 +3125,6 @@ msgstr "Версия"
 msgid "Controller"
 msgstr "Контроллер"
 
-msgid "Show Crosshair"
-msgstr "Показать перекрестие"
-
 msgid "DMA"
 msgstr "DMA"
 
@@ -3275,12 +3227,6 @@ msgstr "Адрес AdLib"
 msgid "Use EEPROM setting"
 msgstr "Использовать настройку EEPROM"
 
-msgid "WSS IRQ"
-msgstr "IRQ WSS"
-
-msgid "WSS DMA"
-msgstr "DMA WSS"
-
 msgid "RTC IRQ"
 msgstr "IRQ RTC"
 
@@ -3298,9 +3244,6 @@ msgstr "Включить OPL"
 
 msgid "Receive MIDI input (MPU-401)"
 msgstr "Включить MIDI-вход (MPU-401)"
-
-msgid "SB low DMA"
-msgstr "Низкий DMA SB"
 
 msgid "6CH variant (6-channel)"
 msgstr "Вариант 6CH (6-канальный)"
@@ -3335,9 +3278,6 @@ msgstr ""
 msgid "Connect SB-Link cable with supported boards"
 msgstr ""
 
-msgid "GUS type"
-msgstr "Тип GUS"
-
 msgid "Enable 0x04 \"Exit 86Box\" command"
 msgstr "Включить команду 0x04 «Выход из 86Box»"
 
@@ -3367,12 +3307,6 @@ msgstr "Набор символов"
 
 msgid "XGA type"
 msgstr "Тип XGA"
-
-msgid "Instance"
-msgstr "Экземпляр"
-
-msgid "MMIO Address"
-msgstr "Адрес MMIO"
 
 msgid "RAMDAC type"
 msgstr "Тип RAMDAC"
@@ -3553,9 +3487,6 @@ msgstr ""
 
 msgid "Board number (jumper E9-E12)"
 msgstr ""
-
-msgid "Enable EMS"
-msgstr "Включить EMS"
 
 msgid "Address for > 2 MB"
 msgstr "Адрес для > 2 МБ"
@@ -3968,9 +3899,8 @@ msgstr "И&звлечь %1"
 msgid "&Unmute"
 msgstr "В&ключить звук"
 
-#, fuzzy
 msgid "Exact 80-bit FPU arithmetic (SoftFloat)"
-msgstr "Softfloat FPU"
+msgstr "Точная 80-битная арифметика FPU (SoftFloat)"
 
 msgid "[Generic] RAM Disk (max. speed)"
 msgstr "[Стандартный] RAM-диск (макс. скорость)"
@@ -4378,7 +4308,7 @@ msgid "Dark"
 msgstr "Тёмная"
 
 msgid "Style:"
-msgstr ""
+msgstr "Стиль:"
 
 msgid "Windows Native"
 msgstr ""
@@ -4491,9 +4421,6 @@ msgstr "Правый канал"
 
 msgid "Allow Flash BIOS Updates"
 msgstr "Разрешить обновления BIOS"
-
-msgid "Slot #"
-msgstr "№ слота"
 
 msgid "Parallel Port"
 msgstr "Параллельный порт"
@@ -4615,9 +4542,6 @@ msgstr "932 (японский)"
 msgid "938 (Traditional Chinese)"
 msgstr "938 (китайский, традиционное письмо)"
 
-msgid "Sample rate:"
-msgstr "Частота дискретизации:"
-
 msgid "Enable audio input (mic/line-in)"
 msgstr "Включить аудиовход (микрофон/линейный вход)"
 
@@ -4626,9 +4550,6 @@ msgstr "Аудиоустройство ввода:"
 
 msgid "Audio input sample rate:"
 msgstr "Частота дискретизации аудиовхода:"
-
-msgid "Rate the emulator mixes to the host output device."
-msgstr "Частота микширования эмулятора для устройства вывода хоста."
 
 msgid "Rate the host input capture device is opened at.\n\n44100 divides evenly by SB16/AWE32 rates of 44.1/22/11 kHz."
 msgstr "Частота, на которой открывается устройство захвата звука хоста.\n\n44100 без остатка делится на частоты SB16/AWE32: 44.1/22/11 кГц."
@@ -5098,9 +5019,6 @@ msgstr ""
 msgid "Start (hex, register or seg:off):"
 msgstr ""
 
-msgid "Length (hex bytes):"
-msgstr ""
-
 msgid "Address space:"
 msgstr ""
 
@@ -5114,9 +5032,6 @@ msgid "Only RAM and other directly mapped memory is read. Unmapped and inaccessi
 msgstr ""
 
 msgid "Binary files"
-msgstr ""
-
-msgid "The length must be a hex number above 0."
 msgstr ""
 
 msgid "The fill byte must be a hex number from 00 to FF."
@@ -5153,7 +5068,7 @@ msgid "The range ends before it starts."
 msgstr ""
 
 msgid "Serial Plug and Play"
-msgstr ""
+msgstr "Поддержка Plug and Play"
 
 msgid "Standard 9600 bps modem (PNPC100)"
 msgstr "Стандартный модем 9600 бит/с (PNPC100)"
@@ -5180,7 +5095,13 @@ msgid "Enhanced modem (PNPC107)"
 msgstr "Улучшенный модем (PNPC107)"
 
 msgid "Telephone Tone Region"
-msgstr ""
+msgstr "Регион телефонных сигналов"
+
+msgid "Automatic (system language)"
+msgstr "Автоматически (язык системы)"
+
+msgid "Automatic (emulator language)"
+msgstr "Автоматически (язык эмулятора)"
 
 msgid "North America"
 msgstr "Сев. Америка"
@@ -5191,14 +5112,50 @@ msgstr "Великобритания"
 msgid "Continental Europe"
 msgstr "Конт. Европа"
 
+msgid "Italy"
+msgstr "Италия"
+
+msgid "Greece / former Yugoslavia"
+msgstr "Греция / бывш. Югославия"
+
+msgid "Czech Republic / Slovakia"
+msgstr "Чехия / Словакия"
+
+msgid "Nordic / Latin America"
+msgstr "Скандинавия / Лат. Америка"
+
+msgid "France / francophone Africa"
+msgstr "Франция / франкояз. Африка"
+
+msgid "Russia / CIS"
+msgstr "Россия / СНГ"
+
+msgid "China"
+msgstr "Китай"
+
+msgid "Hong Kong"
+msgstr "Гонконг"
+
+msgid "Korea"
+msgstr "Корея"
+
+msgid "Australia / Southeast Asia"
+msgstr "Австралия / Юго-Вост. Азия"
+
+msgid "New Zealand / Pacific"
+msgstr "Нов. Зеландия / Тихоокеан. регион"
+
+msgid "Southern Africa / India"
+msgstr "Юж. Африка / Индия"
+
 msgid "Japan"
 msgstr "Япония"
 
 msgid "Handshake Modem Standard"
-msgstr ""
+msgstr "Стандарт модуляции модема"
 
 msgid "Automatic (from DTE speed)"
-msgstr ""
+msgstr "Автоматически (по скорости DTE)"
 
 msgid "Connection Type"
 msgstr "Тип подключения"
@@ -5219,13 +5176,13 @@ msgid "Require MPPE"
 msgstr "Требовать MPPE"
 
 msgid "PPP Multilink Group (same on each link)"
-msgstr ""
+msgstr "Группа объединения каналов PPP (одинаковая для всех каналов)"
 
 msgid "PPP Primary DNS Server"
-msgstr ""
+msgstr "Первичный DNS-сервер PPP"
 
 msgid "PPP Secondary DNS Server"
-msgstr ""
+msgstr "Вторичный DNS-сервер PPP"
 
 msgid "CCP Directional Negotiation"
 msgstr ""
@@ -5423,22 +5380,25 @@ msgid "now in port %1"
 msgstr ""
 
 msgid "Accurate"
-msgstr ""
+msgstr "Точный"
 
 msgid "Accuracy"
-msgstr ""
+msgstr "Точность"
 
 msgid "These settings are only needed by software that depends on very specific hardware behavior. They can greatly reduce performance."
 msgstr ""
+"Эти настройки требуются только программам, которые зависят от крайне "
+"специфического поведения оборудования. Они могут существенно снизить "
+"производительность."
 
 msgid "Track FPU instruction and data pointers"
-msgstr ""
+msgstr "Отслеживать указатели инструкций и данных FPU"
 
 msgid "Runs the 8088, 8086, V20 and V30 on the older 86Box cores instead of the cycle-exact XTCE ones. Faster and less accurate."
 msgstr ""
 
 msgid "Use the legacy 8088/8086/V20/V30 cores"
-msgstr ""
+msgstr "Использовать устаревшие ядра 8088/8086/V20/V30"
 
 msgid "How the emulated programmable interval timer (PIT) works.\nSome software reads its counters for precise timing.\n\nAuto: Chooses the recommended mode for the selected machine.\nAccurate: Advances the counters on every tick like the real chip, but is slower.\nFast: Only updates the counters on demand, which may break timing-sensitive software."
 msgstr ""
@@ -5480,7 +5440,7 @@ msgid "Tape type:"
 msgstr ""
 
 msgid "FFmpeg executable:"
-msgstr ""
+msgstr "Исполняемый файл FFmpeg:"
 
 msgid "Leave blank to find FFmpeg on the system PATH."
 msgstr ""
@@ -5507,7 +5467,7 @@ msgid "USB controller"
 msgstr ""
 
 msgid "HID version"
-msgstr ""
+msgstr "Версия HID"
 
 msgid "Keyboard type"
 msgstr ""
@@ -6442,9 +6402,6 @@ msgstr ""
 msgid "Video input decoder"
 msgstr ""
 
-msgid "Model experimental RISC cache timing"
-msgstr ""
-
 msgid "Model shared VRAM timing"
 msgstr ""
 
@@ -6484,11 +6441,8 @@ msgstr ""
 msgid "Hardware Monitor"
 msgstr ""
 
-msgid "AS99127F hardware monitor (experimental)"
-msgstr ""
-
 msgid "Generic"
-msgstr ""
+msgstr "Стандартный"
 
 msgid "RS-MIDI Sound Module"
 msgstr ""
@@ -6505,7 +6459,7 @@ msgstr ""
 msgid "PC-2 (38400 bps, IBM PC/AT)"
 msgstr ""
 
-msgid "PC-9861K serial board"
+msgid "NEC PC-9861K RS-232C Expansion Board"
 msgstr ""
 
 msgid "Channel 2 (COM2) interrupt"
@@ -6763,22 +6717,7 @@ msgstr ""
 msgid "FM interrupt (SW5/SW6)"
 msgstr ""
 
-msgid "INT0 (IRQ 3)"
-msgstr ""
-
-msgid "INT41 (IRQ 10)"
-msgstr ""
-
-msgid "INT5 (IRQ 12)"
-msgstr ""
-
-msgid "INT6 (IRQ 13)"
-msgstr ""
-
 msgid "PCM interrupt (SW8/SW9)"
-msgstr ""
-
-msgid "INT1 (IRQ 5)"
 msgstr ""
 
 msgid "Enable MIDI interrupt (SW10 off)"
@@ -6839,4 +6778,13 @@ msgid "Failed to read the parent image."
 msgstr ""
 
 msgid "The parent image of this disk image cannot be read."
+msgstr ""
+
+msgid "SB IRQ"
+msgstr ""
+
+msgid "SCSI address"
+msgstr ""
+
+msgid "SCSI IRQ"
 msgstr ""
